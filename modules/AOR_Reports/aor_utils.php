@@ -236,6 +236,9 @@ function getConditionsAsParameters($report, $override = array())
 function getPeriodDate($date_time_period_list_selected, $type = '')
 {
     global $sugar_config, $timedate;
+    if ($type === 'datetimecombo') {
+        $type = 'datetime';
+    }
     $datetime_period = new DateTime();
 
     // Setup when year quarters start & end
@@ -246,9 +249,9 @@ function getPeriodDate($date_time_period_list_selected, $type = '')
     }
 
     if ($date_time_period_list_selected == 'today') {
-        $datetime_period = new DateTime();
+        $datetime_period = new DateTime('now', getAorPeriodTimeZone());
     } elseif ($date_time_period_list_selected == 'yesterday') {
-        $datetime_period = $datetime_period->sub(new DateInterval("P1D"));
+        $datetime_period = (new DateTime('now', getAorPeriodTimeZone()))->sub(new DateInterval("P1D"));
     } elseif ($date_time_period_list_selected == 'this_week') {
         $datetime_period = $datetime_period->setTimestamp(strtotime('this week'));
     } elseif ($date_time_period_list_selected == 'last_week') {
@@ -266,55 +269,22 @@ function getPeriodDate($date_time_period_list_selected, $type = '')
             $datetime_period->format('Y'),
             $datetime_period->format('m'),
             1
+        )->setTime(0, 0, 0);
+        $quarter = getAorQuarterContainingMonth($q, $thisMonth);
+        $datetime_period = $datetime_period->setDate(
+            $quarter['start']->format('Y'),
+            $quarter['start']->format('m'),
+            $quarter['start']->format('d')
         );
-        if ($thisMonth >= $q[1]['start'] && $thisMonth <= $q[1]['end']) {
-            // quarter 1
-            $datetime_period = $datetime_period->setDate(
-                $q[1]['start']->format('Y'),
-                $q[1]['start']->format('m'),
-                $q[1]['start']->format('d')
-            );
-        } elseif ($thisMonth >= $q[2]['start'] && $thisMonth <= $q[2]['end']) {
-            // quarter 2
-            $datetime_period = $datetime_period->setDate(
-                $q[2]['start']->format('Y'),
-                $q[2]['start']->format('m'),
-                $q[2]['start']->format('d')
-            );
-        } elseif ($thisMonth >= $q[3]['start'] && $thisMonth <= $q[3]['end']) {
-            // quarter 3
-            $datetime_period = $datetime_period->setDate(
-                $q[3]['start']->format('Y'),
-                $q[3]['start']->format('m'),
-                $q[3]['start']->format('d')
-            );
-        } elseif ($thisMonth >= $q[4]['start'] && $thisMonth <= $q[4]['end']) {
-            // quarter 4
-            $datetime_period = $datetime_period->setDate(
-                $q[4]['start']->format('Y'),
-                $q[4]['start']->format('m'),
-                $q[4]['start']->format('d')
-            );
-        }
     } elseif ($date_time_period_list_selected == 'last_quarter') {
         $thisMonth = $datetime_period->setDate(
             $datetime_period->format('Y'),
             $datetime_period->format('m'),
             1
-        );
-        if ($thisMonth >= $q[1]['start'] && $thisMonth <= $q[1]['end']) {
-            // quarter 1 - 3 months
-            $datetime_period = $q[1]['start']->sub(new DateInterval('P3M'));
-        } elseif ($thisMonth >= $q[2]['start'] && $thisMonth <= $q[2]['end']) {
-            // quarter 2 - 3 months
-            $datetime_period = $q[2]['start']->sub(new DateInterval('P3M'));
-        } elseif ($thisMonth >= $q[3]['start'] && $thisMonth <= $q[3]['end']) {
-            // quarter 3 - 3 months
-            $datetime_period = $q[3]['start']->sub(new DateInterval('P3M'));
-        } elseif ($thisMonth >= $q[4]['start'] && $thisMonth <= $q[4]['end']) {
-            // quarter 4 - 3 months
-            $datetime_period = $q[3]['start']->sub(new DateInterval('P3M'));
-        }
+        )->setTime(0, 0, 0);
+        $quarter = getAorQuarterContainingMonth($q, $thisMonth);
+        // start of the quarter before the current one
+        $datetime_period = (clone $quarter['start'])->sub(new DateInterval('P3M'));
     } elseif ($date_time_period_list_selected == 'this_year') {
         $datetime_period = $datetime_period = $datetime_period->setDate(
             $datetime_period->format('Y'),
@@ -332,10 +302,24 @@ function getPeriodDate($date_time_period_list_selected, $type = '')
     $datetime_period = $datetime_period->setTime(0, 0, 0);
 
     if($type === 'datetime') {
-        $datetime_period->sub(DateInterval::createFromDateString($timedate->getUserUTCOffset() . ' minutes'));
+        // Local midnight of the period's first day in the user's timezone, expressed in UTC
+        $datetime_period = new DateTime($datetime_period->format('Y-m-d') . ' 00:00:00', getAorPeriodTimeZone());
+        $datetime_period->setTimezone(new DateTimeZone('UTC'));
     }
 
     return $datetime_period;
+}
+
+/**
+ * Timezone used to turn period dates into UTC datetimes: the current user's timezone, UTC if unset or invalid.
+ * @return DateTimeZone
+ */
+function getAorPeriodTimeZone()
+{
+    global $current_user;
+    $name = $current_user?->getPreference('timezone');
+    $valid = is_string($name) && in_array($name, DateTimeZone::listIdentifiers(DateTimeZone::ALL_WITH_BC), true);
+    return new DateTimeZone($valid ? $name : 'UTC');
 }
 
 /**
@@ -345,16 +329,31 @@ function getPeriodDate($date_time_period_list_selected, $type = '')
  */
 function getPeriodEndDate($dateTimePeriodListSelected, $type = '')
 {
-    global $timedate;
+    global $sugar_config, $timedate;
+
+    if ($type === 'datetimecombo') {
+        $type = 'datetime';
+    }
 
     $datetimePeriod = null;
 
+    // Same quarter table as getPeriodDate(), so the end date comes from the configured quarters
+    $q = isset($sugar_config['aor']['quarters_begin'])
+        ? calculateQuarters($sugar_config['aor']['quarters_begin'])
+        : calculateQuarters();
+    $thisMonth = new DateTime('first day of this month');
+    $thisMonth->setTime(0, 0, 0);
+    $quarter = getAorQuarterContainingMonth($q, $thisMonth);
+
     switch ($dateTimePeriodListSelected) {
         case 'today':
-            $datetimePeriod = new DateTime();
+            $datetimePeriod = new DateTime('now', getAorPeriodTimeZone());
+            if($type === 'datetime') {
+                $datetimePeriod->setTime(23, 59, 59);
+            }
             break;
         case 'yesterday':
-            $datetimePeriod = new DateTime("yesterday");
+            $datetimePeriod = new DateTime("yesterday", getAorPeriodTimeZone());
             if($type === 'datetime') {
                 $datetimePeriod->setTime(23, 59, 59);
             }
@@ -384,61 +383,25 @@ function getPeriodEndDate($dateTimePeriodListSelected, $type = '')
             }
             break;
         case 'this_quarter':
-            $thisMonth = new DateTime('first day of this month');
-            $thisMonth = $thisMonth->format('n');
-            if ($thisMonth < 4) {
-                // quarter 1
-                $datetimePeriod = new DateTime('last day of march');
-                if($type === 'datetime') {
-                    $datetimePeriod->setTime(23, 59, 59);
-                }
-            } elseif ($thisMonth > 3 && $thisMonth < 7) {
-                // quarter 2
-                $datetimePeriod = new DateTime('last day of june');
-                if($type === 'datetime') {
-                    $datetimePeriod->setTime(23, 59, 59);
-                }
-            } elseif ($thisMonth > 6 && $thisMonth < 10) {
-                // quarter 3
-                $datetimePeriod = new DateTime('last day of september');
-                if($type === 'datetime') {
-                    $datetimePeriod->setTime(23, 59, 59);
-                }
-            } elseif ($thisMonth > 9) {
-                // quarter 4
-                $datetimePeriod = new DateTime('this year last day of december');
-                if($type === 'datetime') {
-                    $datetimePeriod->setTime(23, 59, 59);
-                }
+            $datetimePeriod = (new DateTime())->setDate(
+                $quarter['end']->format('Y'),
+                $quarter['end']->format('m'),
+                $quarter['end']->format('t')
+            );
+            if($type === 'datetime') {
+                $datetimePeriod->setTime(23, 59, 59);
             }
             break;
         case 'last_quarter':
-            $thisMonth = new DateTime('first day of this month');
-            $thisMonth = $thisMonth->format('n');
-            if ($thisMonth < 4) {
-                // previous quarter 1
-                $datetimePeriod = new DateTime('this year last day of december');
-                if($type === 'datetime') {
-                    $datetimePeriod->setTime(23, 59, 59);
-                }
-            } elseif ($thisMonth > 3 && $thisMonth < 7) {
-                // previous quarter 2
-                $datetimePeriod = new DateTime('last day of march');
-                if($type === 'datetime') {
-                    $datetimePeriod->setTime(23, 59, 59);
-                }
-            } elseif ($thisMonth > 6 && $thisMonth < 10) {
-                // previous quarter 3
-                $datetimePeriod = new DateTime('last day of june');
-                if($type === 'datetime') {
-                    $datetimePeriod->setTime(23, 59, 59);
-                }
-            } elseif ($thisMonth > 9) {
-                // previous quarter 4
-                $datetimePeriod = new DateTime('last day of september');
-                if($type === 'datetime') {
-                    $datetimePeriod->setTime(23, 59, 59);
-                }
+            // Stepping back one day from this quarter's start avoids month-length arithmetic at year end
+            $lastDay = (clone $quarter['start'])->sub(new DateInterval('P1D'));
+            $datetimePeriod = (new DateTime())->setDate(
+                $lastDay->format('Y'),
+                $lastDay->format('m'),
+                $lastDay->format('d')
+            );
+            if($type === 'datetime') {
+                $datetimePeriod->setTime(23, 59, 59);
             }
             break;
         case 'this_year':
@@ -456,10 +419,29 @@ function getPeriodEndDate($dateTimePeriodListSelected, $type = '')
     }
 
     if($type === 'datetime') {
-        $datetimePeriod->sub(DateInterval::createFromDateString($timedate->getUserUTCOffset() . ' minutes'));
+        // Built from a date string so the time is local to the user, not the server's default zone
+        $datetimePeriod = new DateTime($datetimePeriod->format('Y-m-d') . ' 23:59:59', getAorPeriodTimeZone());
+        $datetimePeriod->setTimezone(new DateTimeZone('UTC'));
     }
 
     return $datetimePeriod;
+}
+
+/**
+ * The quarter from calculateQuarters() that contains the given month. calculateQuarters() builds the table from the
+ * fiscal year containing the current month, so every month is found in the table for quarters_begin 1-12. The
+ * fallback below only applies to out-of-range quarters_begin values.
+ * @param array $q - calculateQuarters() result
+ * @param DateTime $month - first day of the month at 00:00:00
+ * @return array - ['start' => DateTime, 'end' => DateTime], first day of the first and last month of the quarter
+ */
+function getAorQuarterContainingMonth(array $q, DateTime $month): array
+{
+    foreach ($q as $quarter) {
+        if ($month >= $quarter['start'] && $month <= $quarter['end']) {
+            return $quarter;
+        }
+    }
 }
 
 /**
@@ -475,10 +457,16 @@ function calculateQuarters($offsetMonths = 0)
     $q['3'] = array();
     $q['4'] = array();
 
-    // Get the start of this year
+    // Get the start of the fiscal year that contains the current month
+    $today = new DateTime();
+    $startYear = (int) $today->format('Y');
+    // A fiscal year starting in month $offsetMonths (2-12) that has not begun yet this calendar year began last year
+    if ($offsetMonths >= 2 && $offsetMonths <= 12 && (int) $today->format('n') < $offsetMonths) {
+        $startYear--;
+    }
     $q1start = new DateTime();
     $q1start = $q1start->setTime(0, 0, 0);
-    $q1start = $q1start->setDate($q1start->format('Y'), 1, 1);
+    $q1start = $q1start->setDate($startYear, 1, 1);
     /*
      * $offsetMonths gets added to the current month. Therefor we need this variable to equal one less than the start
      * month. So Jan becomes 0. Feb => 1 and so on.
