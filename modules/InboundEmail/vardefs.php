@@ -381,7 +381,7 @@ $dictionary['InboundEmail'] = [
             'importable' => false,
             'exportable' => false,
             'unified_search' => false,
-            'validation' => ['type' => 'range', 'min' => '110', 'max' => '65535'],
+            'validation' => ['type' => 'range', 'min' => '1', 'max' => '65535'],
             'comment' => 'Port used to access mail server'
         ],
         'service' => [
