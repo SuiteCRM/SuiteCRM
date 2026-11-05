@@ -221,6 +221,10 @@ function make_sugar_config(&$sugar_config)
             'htm',
             'phtml',
             'phar',
+            'shtml',
+            'inc',
+            'pht',
+            'phps',
         ) : $upload_badext,
         'valid_image_ext' => [
             'gif',
@@ -484,6 +488,7 @@ function get_sugar_config_defaults(): array
         'translation_string_prefix' => return_session_value_or_default('translation_string_prefix', false),
         'upload_badext' => [
             'php',
+            'phps',
             'php3',
             'php4',
             'php5',
@@ -499,8 +504,11 @@ function get_sugar_config_defaults(): array
             'vbs',
             'html',
             'htm',
+            'inc',
+            'pht',
             'phtml',
             'phar',
+            'shtml',
         ],
         'valid_image_ext' => [
             'gif',
