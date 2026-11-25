@@ -29,6 +29,8 @@ namespace Api\V8\Helper;
 
 use ACLAction;
 use Api\V8\BeanDecorator\BeanManager;
+use BeanFactory;
+use SugarBean;
 use SuiteCRM\Exception\NotAllowedException;
 
 /**
@@ -44,11 +46,18 @@ class ModuleAccessChecker
     private $beanManager;
 
     /**
+     * @var \ParentAccessResolver
+     */
+    private $parentAccess;
+
+    /**
      * @param BeanManager $beanManager
      */
     public function __construct(BeanManager $beanManager)
     {
         $this->beanManager = $beanManager;
+        require_once 'data/ParentAccessResolver.php';
+        $this->parentAccess = new \ParentAccessResolver();
     }
 
     /**
@@ -79,8 +88,52 @@ class ModuleAccessChecker
             return;
         }
 
+        $bean = BeanFactory::newBean($module);
+        if ($bean instanceof SugarBean && $this->parentAccess->getParentModules($bean)) {
+            if (!$this->parentAccess->getAccessibleParentModules($bean, $current_user)) {
+                throw new NotAllowedException('The API user does not have access to this module.');
+            }
+
+            return;
+        }
+
         if (ACLAction::getUserAccessLevel($current_user->id, $module, 'access') < ACL_ALLOW_ENABLED) {
             throw new NotAllowedException('The API user does not have access to this module.');
         }
+    }
+
+    /**
+     * @param SugarBean $bean
+     * @return bool
+     */
+    public function canReadThroughParent(SugarBean $bean): bool
+    {
+        return !$this->parentAccess->getParentModules($bean) || $this->parentAccess->aclAccess($bean, 'view');
+    }
+
+    /**
+     * @param SugarBean $bean
+     * @return bool
+     */
+    public function isReadOnlyThroughParent(SugarBean $bean): bool
+    {
+        global $current_user;
+
+        return !$current_user->isAdmin() && $this->parentAccess->getParentModules($bean);
+    }
+
+    /**
+     * @param SugarBean $bean
+     * @return string
+     */
+    public function listWhereThroughParent(SugarBean $bean): string
+    {
+        global $current_user;
+
+        if (!$this->parentAccess->getParentModules($bean)) {
+            return '';
+        }
+
+        return $this->parentAccess->accessWhere($bean, 'list', $current_user);
     }
 }

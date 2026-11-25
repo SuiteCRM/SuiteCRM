@@ -4,6 +4,7 @@ namespace Api\V8\Service;
 
 use Api\V8\BeanDecorator\BeanListResponse;
 use Api\V8\BeanDecorator\BeanManager;
+use Api\V8\Helper\ModuleAccessChecker;
 use Api\V8\JsonApi\Helper\AttributeObjectHelper;
 use Api\V8\JsonApi\Helper\PaginationObjectHelper;
 use Api\V8\JsonApi\Helper\RelationshipObjectHelper;
@@ -48,21 +49,29 @@ class ModuleService
     protected $paginationHelper;
 
     /**
+     * @var ModuleAccessChecker
+     */
+    protected $moduleAccessChecker;
+
+    /**
      * @param BeanManager $beanManager
      * @param AttributeObjectHelper $attributeHelper
      * @param RelationshipObjectHelper $relationshipHelper
      * @param PaginationObjectHelper $paginationHelper
+     * @param ModuleAccessChecker $moduleAccessChecker
      */
     public function __construct(
         BeanManager $beanManager,
         AttributeObjectHelper $attributeHelper,
         RelationshipObjectHelper $relationshipHelper,
-        PaginationObjectHelper $paginationHelper
+        PaginationObjectHelper $paginationHelper,
+        ModuleAccessChecker $moduleAccessChecker
     ) {
         $this->beanManager = $beanManager;
         $this->attributeHelper = $attributeHelper;
         $this->relationshipHelper = $relationshipHelper;
         $this->paginationHelper = $paginationHelper;
+        $this->moduleAccessChecker = $moduleAccessChecker;
     }
 
     /**
@@ -85,7 +94,7 @@ class ModuleService
             throw new AccessDeniedException();
         }
 
-        if (!$bean->ACLAccess('view')) {
+        if (!$bean->ACLAccess('view') || !$this->moduleAccessChecker->canReadThroughParent($bean)) {
             throw new AccessDeniedException();
         }
 
@@ -131,6 +140,11 @@ class ModuleService
         if ($module === 'Employees') {
             $visibleClause = $bean->table_name . '.show_on_employees = 1';
             $where = $where !== '' ? "($where) AND $visibleClause" : $visibleClause;
+        }
+
+        $parentClause = $this->moduleAccessChecker->listWhereThroughParent($bean);
+        if ($parentClause !== '') {
+            $where = $where !== '' ? "($where) AND $parentClause" : $parentClause;
         }
 
         // negative numbers are validated in params
@@ -278,7 +292,7 @@ class ModuleService
 
         $bean = $this->beanManager->newBeanSafe($module);
 
-        if (!$bean->ACLAccess('save')) {
+        if (!$bean->ACLAccess('save') || $this->moduleAccessChecker->isReadOnlyThroughParent($bean)) {
             throw new AccessDeniedException();
         }
 
@@ -459,7 +473,7 @@ class ModuleService
             $this->assertAdmin($module);
         }
 
-        if (!$bean->ACLAccess('save')) {
+        if (!$bean->ACLAccess('save') || $this->moduleAccessChecker->isReadOnlyThroughParent($bean)) {
             throw new AccessDeniedException();
         }
 
@@ -549,7 +563,7 @@ class ModuleService
 
         $this->assertNotSelf($module, $bean->id);
 
-        if (!$bean->ACLAccess('delete')) {
+        if (!$bean->ACLAccess('delete') || $this->moduleAccessChecker->isReadOnlyThroughParent($bean)) {
             throw new AccessDeniedException();
         }
 
