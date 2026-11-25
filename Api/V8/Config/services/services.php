@@ -47,7 +47,8 @@ return CustomLoader::mergeCustomArray([
             $container->get(BeanManager::class),
             $container->get(AttributeObjectHelper::class),
             $container->get(RelationshipObjectHelper::class),
-            $container->get(PaginationObjectHelper::class)
+            $container->get(PaginationObjectHelper::class),
+            $container->get(ModuleAccessChecker::class)
         );
     },
     Service\LogoutService::class => function (Container $container) {

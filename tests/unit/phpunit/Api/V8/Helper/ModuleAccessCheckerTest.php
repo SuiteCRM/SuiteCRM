@@ -1,0 +1,199 @@
+<?php
+/**
+ * SuiteCRM is a customer relationship management program developed by SuiteCRM Ltd.
+ * Copyright (C) 2026 SuiteCRM Ltd.
+ *
+ * This program is free software; you can redistribute it and/or modify it under
+ * the terms of the GNU Affero General Public License version 3 as published by the
+ * Free Software Foundation with the addition of the following permission added
+ * to Section 15 as permitted in Section 7(a): FOR ANY PART OF THE COVERED WORK
+ * IN WHICH THE COPYRIGHT IS OWNED BY SUITECRM, SUITECRM DISCLAIMS THE
+ * WARRANTY OF NON INFRINGEMENT OF THIRD PARTY RIGHTS.
+ *
+ * This program is distributed in the hope that it will be useful, but WITHOUT
+ * ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+ * FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for more
+ * details.
+ *
+ * You should have received a copy of the GNU Affero General Public License
+ * along with this program.  If not, see <http://www.gnu.org/licenses/>.
+ *
+ * In accordance with Section 7(b) of the GNU Affero General Public License
+ * version 3, these Appropriate Legal Notices must retain the display of the
+ * "Supercharged by SuiteCRM" logo. If the display of the logos is not reasonably
+ * feasible for technical reasons, the Appropriate Legal Notices must display
+ * the words "Supercharged by SuiteCRM".
+ */
+
+use Api\V8\BeanDecorator\BeanManager;
+use Api\V8\Helper\ModuleAccessChecker;
+use SuiteCRM\Exception\NotAllowedException;
+use SuiteCRM\Test\SuitePHPUnitFrameworkTestCase;
+
+class ModuleAccessCheckerTest extends SuitePHPUnitFrameworkTestCase
+{
+    private const PARENT_MODULES = ['AOS_Quotes', 'AOS_Invoices', 'AOS_Contracts'];
+
+    /** @var ModuleAccessChecker */
+    private $checker;
+
+    /** @var User */
+    private $user;
+
+    /** @var SugarBean[] */
+    private $created = [];
+
+    protected function setUp(): void
+    {
+        parent::setUp();
+
+        global $current_user;
+
+        require_once 'modules/ACLActions/actiondefs.php';
+        $this->checker = new ModuleAccessChecker(new BeanManager($this->db, []));
+
+        $current_user = BeanFactory::newBean('Users');
+        $current_user->id = create_guid();
+        $current_user->is_admin = 0;
+        $this->user = $current_user;
+
+        ACLAction::getUserActions($this->user->id, true);
+        $this->grantParentModules(['access' => ACL_ALLOW_ENABLED, 'list' => ACL_ALLOW_ALL, 'view' => ACL_ALLOW_ALL]);
+    }
+
+    protected function tearDown(): void
+    {
+        foreach ($this->created as $bean) {
+            $id = $this->db->quoted($bean->id);
+            $this->db->query('DELETE FROM ' . $bean->table_name . ' WHERE id = ' . $id);
+            $this->db->query('DELETE FROM aod_indexevent WHERE record_id = ' . $id);
+        }
+        unset($_SESSION['ACL'][$this->user->id]);
+
+        parent::tearDown();
+    }
+
+    public function testLineItemModuleIsOpenToUsersWhoCanAccessAParentModule(): void
+    {
+        $this->checker->checkAccess('AOS_Products_Quotes');
+
+        $this->addToAssertionCount(1);
+    }
+
+    public function testLineItemModuleIsClosedWhenNoParentModuleIsAccessible(): void
+    {
+        $this->grantParentModules(['access' => ACL_ALLOW_DISABLED]);
+
+        $this->expectException(NotAllowedException::class);
+        $this->checker->checkAccess('AOS_Products_Quotes');
+    }
+
+    public function testLineItemIsReadableOnlyThroughAParentRecordTheUserCanView(): void
+    {
+        $this->grantParentModules(['list' => ACL_ALLOW_OWNER, 'view' => ACL_ALLOW_OWNER]);
+        $own = $this->lineItemOf($this->quoteAssignedTo($this->user->id));
+        $other = $this->lineItemOf($this->quoteAssignedTo('1'));
+
+        self::assertTrue($this->checker->canReadThroughParent($own));
+        self::assertFalse($this->checker->canReadThroughParent($other));
+    }
+
+    public function testLineItemWithoutAParentRecordIsNotReadable(): void
+    {
+        $orphan = $this->save('AOS_Products_Quotes', ['parent_type' => 'AOS_Quotes', 'parent_id' => create_guid()]);
+
+        self::assertFalse($this->checker->canReadThroughParent($orphan));
+    }
+
+    public function testLineItemListIsLimitedToParentRecordsTheUserCanList(): void
+    {
+        $this->grantParentModules(['list' => ACL_ALLOW_OWNER, 'view' => ACL_ALLOW_OWNER]);
+        $own = $this->lineItemOf($this->quoteAssignedTo($this->user->id));
+        $other = $this->lineItemOf($this->quoteAssignedTo('1'));
+
+        self::assertSame([$own->id], $this->listedAmong([$own->id, $other->id]));
+    }
+
+    public function testParentModuleListSetToNoneHidesItsLineItemsAlthoughTheModuleStaysOpen(): void
+    {
+        $this->grantParentModules(['list' => ACL_ALLOW_NONE, 'view' => ACL_ALLOW_NONE]);
+        $item = $this->lineItemOf($this->quoteAssignedTo($this->user->id));
+
+        $this->checker->checkAccess('AOS_Products_Quotes');
+
+        self::assertSame([], $this->listedAmong([$item->id]));
+        self::assertFalse($this->checker->canReadThroughParent($item));
+    }
+
+    public function testLineItemsStayReadOnlyForNonAdmins(): void
+    {
+        $item = $this->lineItemOf($this->quoteAssignedTo($this->user->id));
+
+        self::assertTrue($this->checker->isReadOnlyThroughParent($item));
+    }
+
+    public function testAdminsAreNotRestrictedThroughAParent(): void
+    {
+        $orphan = $this->save('AOS_Products_Quotes', ['parent_type' => 'AOS_Quotes', 'parent_id' => create_guid()]);
+        $this->user->is_admin = 1;
+
+        self::assertTrue($this->checker->canReadThroughParent($orphan));
+        self::assertFalse($this->checker->isReadOnlyThroughParent($orphan));
+        self::assertSame('', $this->checker->listWhereThroughParent($orphan));
+    }
+
+    public function testModulesWithTheirOwnAclAreNotRestrictedThroughAParent(): void
+    {
+        $account = BeanFactory::newBean('Accounts');
+
+        self::assertTrue($this->checker->canReadThroughParent($account));
+        self::assertFalse($this->checker->isReadOnlyThroughParent($account));
+        self::assertSame('', $this->checker->listWhereThroughParent($account));
+    }
+
+    private function grantParentModules(array $levels): void
+    {
+        foreach (self::PARENT_MODULES as $module) {
+            foreach ($levels as $action => $level) {
+                $_SESSION['ACL'][$this->user->id][$module]['module'][$action]['aclaccess'] = $level;
+            }
+        }
+    }
+
+    private function quoteAssignedTo(string $userId): SugarBean
+    {
+        return $this->save('AOS_Quotes', ['assigned_user_id' => $userId]);
+    }
+
+    private function lineItemOf(SugarBean $parent): SugarBean
+    {
+        return $this->save('AOS_Products_Quotes', ['parent_type' => $parent->module_dir, 'parent_id' => $parent->id]);
+    }
+
+    private function save(string $module, array $fields): SugarBean
+    {
+        $bean = BeanFactory::newBean($module);
+        $bean->name = 'ModuleAccessCheckerTest';
+        foreach ($fields as $field => $value) {
+            $bean->$field = $value;
+        }
+        $bean->save();
+        $this->created[] = $bean;
+
+        return $bean;
+    }
+
+    private function listedAmong(array $ids): array
+    {
+        $where = $this->checker->listWhereThroughParent(BeanFactory::newBean('AOS_Products_Quotes'));
+        $in = implode(',', array_map([$this->db, 'quoted'], $ids));
+        $result = $this->db->query("SELECT id FROM aos_products_quotes WHERE id IN ($in) AND $where");
+
+        $listed = [];
+        while ($row = $this->db->fetchByAssoc($result)) {
+            $listed[] = $row['id'];
+        }
+
+        return $listed;
+    }
+}
