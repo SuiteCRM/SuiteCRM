@@ -38,6 +38,14 @@ class ParentAccessResolver
             'id_field' => 'parent_id',
             'modules' => ['AOS_Quotes', 'AOS_Invoices', 'AOS_Contracts'],
         ],
+        'DocumentRevisions' => [
+            'id_field' => 'document_id',
+            'modules' => ['Documents'],
+        ],
+        'CampaignTrackers' => [
+            'id_field' => 'campaign_id',
+            'modules' => ['Campaigns'],
+        ],
     ];
 
     /**
@@ -124,8 +132,12 @@ class ParentAccessResolver
             $subquery = 'SELECT id FROM ' . $parent->table_name . ' WHERE ' . $parent->table_name . '.deleted = 0'
                 . ($parentWhere !== '' ? ' AND (' . $parentWhere . ')' : '');
 
-            $clauses[] = '(' . $table . '.' . $definition['type_field'] . ' = ' . $db->quoted($parentModule)
-                . ' AND ' . $table . '.' . $definition['id_field'] . ' IN (' . $subquery . '))';
+            $clause = $table . '.' . $definition['id_field'] . ' IN (' . $subquery . ')';
+            if (isset($definition['type_field'])) {
+                $clause = $table . '.' . $definition['type_field'] . ' = ' . $db->quoted($parentModule) . ' AND ' . $clause;
+            }
+
+            $clauses[] = '(' . $clause . ')';
         }
 
         return $clauses ? '(' . implode(' OR ', $clauses) . ')' : '1=0';
@@ -155,7 +167,9 @@ class ParentAccessResolver
             return null;
         }
 
-        $module = $bean->{$definition['type_field']} ?? '';
+        $module = isset($definition['type_field'])
+            ? ($bean->{$definition['type_field']} ?? '')
+            : $definition['modules'][0];
         $id = $bean->{$definition['id_field']} ?? '';
         if (empty($module) || empty($id) || !in_array($module, $definition['modules'], true)) {
             return null;

@@ -27,12 +27,15 @@
 
 use Api\V8\BeanDecorator\BeanManager;
 use Api\V8\Helper\ModuleAccessChecker;
+use PHPUnit\Framework\Attributes\DataProvider;
 use SuiteCRM\Exception\NotAllowedException;
 use SuiteCRM\Test\SuitePHPUnitFrameworkTestCase;
 
 class ModuleAccessCheckerTest extends SuitePHPUnitFrameworkTestCase
 {
     private const PARENT_MODULES = ['AOS_Quotes', 'AOS_Invoices', 'AOS_Contracts'];
+
+    private const FIXED_PARENT_MODULES = ['Documents', 'Campaigns'];
 
     /** @var ModuleAccessChecker */
     private $checker;
@@ -58,7 +61,18 @@ class ModuleAccessCheckerTest extends SuitePHPUnitFrameworkTestCase
         $this->user = $current_user;
 
         ACLAction::getUserActions($this->user->id, true);
-        $this->grantParentModules(['access' => ACL_ALLOW_ENABLED, 'list' => ACL_ALLOW_ALL, 'view' => ACL_ALLOW_ALL]);
+        $this->grant(
+            array_merge(self::PARENT_MODULES, self::FIXED_PARENT_MODULES),
+            ['access' => ACL_ALLOW_ENABLED, 'list' => ACL_ALLOW_ALL, 'view' => ACL_ALLOW_ALL]
+        );
+    }
+
+    public static function childrenOfAFixedParent(): array
+    {
+        return [
+            'document revisions' => ['DocumentRevisions', 'Documents', 'document_id'],
+            'campaign trackers' => ['CampaignTrackers', 'Campaigns', 'campaign_id'],
+        ];
     }
 
     protected function tearDown(): void
@@ -111,7 +125,7 @@ class ModuleAccessCheckerTest extends SuitePHPUnitFrameworkTestCase
         $own = $this->lineItemOf($this->quoteAssignedTo($this->user->id));
         $other = $this->lineItemOf($this->quoteAssignedTo('1'));
 
-        self::assertSame([$own->id], $this->listedAmong([$own->id, $other->id]));
+        self::assertSame([$own->id], $this->listedAmong('AOS_Products_Quotes', [$own->id, $other->id]));
     }
 
     public function testParentModuleListSetToNoneHidesItsLineItemsAlthoughTheModuleStaysOpen(): void
@@ -121,7 +135,7 @@ class ModuleAccessCheckerTest extends SuitePHPUnitFrameworkTestCase
 
         $this->checker->checkAccess('AOS_Products_Quotes');
 
-        self::assertSame([], $this->listedAmong([$item->id]));
+        self::assertSame([], $this->listedAmong('AOS_Products_Quotes', [$item->id]));
         self::assertFalse($this->checker->canReadThroughParent($item));
     }
 
@@ -149,6 +163,79 @@ class ModuleAccessCheckerTest extends SuitePHPUnitFrameworkTestCase
         self::assertTrue($this->checker->canReadThroughParent($account));
         self::assertFalse($this->checker->isReadOnlyThroughParent($account));
         self::assertSame('', $this->checker->listWhereThroughParent($account));
+    }
+
+    #[DataProvider('childrenOfAFixedParent')]
+    public function testChildModuleIsOpenToUsersWhoCanAccessItsParentModule(string $child, string $parent, string $field): void
+    {
+        $this->checker->checkAccess($child);
+
+        $this->addToAssertionCount(1);
+    }
+
+    #[DataProvider('childrenOfAFixedParent')]
+    public function testChildModuleIsClosedWhenItsParentModuleIsNotAccessible(string $child, string $parent, string $field): void
+    {
+        $this->grant([$parent], ['access' => ACL_ALLOW_DISABLED]);
+
+        $this->expectException(NotAllowedException::class);
+        $this->checker->checkAccess($child);
+    }
+
+    #[DataProvider('childrenOfAFixedParent')]
+    public function testChildIsReadableOnlyThroughAParentRecordTheUserCanView(string $child, string $parent, string $field): void
+    {
+        $this->grant([$parent], ['list' => ACL_ALLOW_OWNER, 'view' => ACL_ALLOW_OWNER]);
+        $own = $this->save($child, [$field => $this->recordAssignedTo($parent, $this->user->id)->id]);
+        $other = $this->save($child, [$field => $this->recordAssignedTo($parent, '1')->id]);
+
+        self::assertTrue($this->checker->canReadThroughParent($own));
+        self::assertFalse($this->checker->canReadThroughParent($other));
+    }
+
+    #[DataProvider('childrenOfAFixedParent')]
+    public function testChildListIsLimitedToParentRecordsTheUserCanList(string $child, string $parent, string $field): void
+    {
+        $this->grant([$parent], ['list' => ACL_ALLOW_OWNER, 'view' => ACL_ALLOW_OWNER]);
+        $own = $this->save($child, [$field => $this->recordAssignedTo($parent, $this->user->id)->id]);
+        $other = $this->save($child, [$field => $this->recordAssignedTo($parent, '1')->id]);
+
+        self::assertSame([$own->id], $this->listedAmong($child, [$own->id, $other->id]));
+    }
+
+    #[DataProvider('childrenOfAFixedParent')]
+    public function testChildWithoutAParentRecordIsNotReadable(string $child, string $parent, string $field): void
+    {
+        $orphan = $this->save($child, [$field => create_guid()]);
+
+        self::assertFalse($this->checker->canReadThroughParent($orphan));
+    }
+
+    #[DataProvider('childrenOfAFixedParent')]
+    public function testChildStaysReadOnlyForNonAdmins(string $child, string $parent, string $field): void
+    {
+        self::assertTrue($this->checker->isReadOnlyThroughParent(BeanFactory::newBean($child)));
+    }
+
+    public function testModuleWithoutAclThatIsNotListedStaysClosed(): void
+    {
+        $this->expectException(NotAllowedException::class);
+        $this->checker->checkAccess('AOR_Fields');
+    }
+
+    public function testCampaignLogStaysClosedAsItsRowsNameEachRecipient(): void
+    {
+        $this->expectException(NotAllowedException::class);
+        $this->checker->checkAccess('CampaignLog');
+    }
+
+    public function testEveryListedChildModuleWithoutATypeFieldHasExactlyOneParentModule(): void
+    {
+        foreach ($this->parentDefinitions() as $child => $definition) {
+            if (!isset($definition['type_field'])) {
+                self::assertCount(1, $definition['modules'], $child);
+            }
+        }
     }
 
     public function testEveryListedParentModuleHasItsOwnAcl(): void
@@ -189,7 +276,12 @@ class ModuleAccessCheckerTest extends SuitePHPUnitFrameworkTestCase
 
     private function grantParentModules(array $levels): void
     {
-        foreach (self::PARENT_MODULES as $module) {
+        $this->grant(self::PARENT_MODULES, $levels);
+    }
+
+    private function grant(array $modules, array $levels): void
+    {
+        foreach ($modules as $module) {
             foreach ($levels as $action => $level) {
                 $_SESSION['ACL'][$this->user->id][$module]['module'][$action]['aclaccess'] = $level;
             }
@@ -198,7 +290,12 @@ class ModuleAccessCheckerTest extends SuitePHPUnitFrameworkTestCase
 
     private function quoteAssignedTo(string $userId): SugarBean
     {
-        return $this->save('AOS_Quotes', ['assigned_user_id' => $userId]);
+        return $this->recordAssignedTo('AOS_Quotes', $userId);
+    }
+
+    private function recordAssignedTo(string $module, string $userId): SugarBean
+    {
+        return $this->save($module, ['assigned_user_id' => $userId]);
     }
 
     private function lineItemOf(SugarBean $parent): SugarBean
@@ -219,11 +316,12 @@ class ModuleAccessCheckerTest extends SuitePHPUnitFrameworkTestCase
         return $bean;
     }
 
-    private function listedAmong(array $ids): array
+    private function listedAmong(string $module, array $ids): array
     {
-        $where = $this->checker->listWhereThroughParent(BeanFactory::newBean('AOS_Products_Quotes'));
+        $bean = BeanFactory::newBean($module);
+        $where = $this->checker->listWhereThroughParent($bean);
         $in = implode(',', array_map([$this->db, 'quoted'], $ids));
-        $result = $this->db->query("SELECT id FROM aos_products_quotes WHERE id IN ($in) AND $where");
+        $result = $this->db->query("SELECT id FROM {$bean->table_name} WHERE id IN ($in) AND $where");
 
         $listed = [];
         while ($row = $this->db->fetchByAssoc($result)) {
