@@ -151,6 +151,42 @@ class ModuleAccessCheckerTest extends SuitePHPUnitFrameworkTestCase
         self::assertSame('', $this->checker->listWhereThroughParent($account));
     }
 
+    public function testEveryListedParentModuleHasItsOwnAcl(): void
+    {
+        foreach ($this->parentDefinitions() as $child => $definition) {
+            foreach ($definition['modules'] as $parentModule) {
+                self::assertTrue(BeanFactory::newBean($parentModule)->bean_implements('ACL'), "$child -> $parentModule");
+            }
+        }
+    }
+
+    public function testEveryListedChildModuleHasNoAclOfItsOwn(): void
+    {
+        foreach (array_keys($this->parentDefinitions()) as $child) {
+            self::assertFalse(BeanFactory::newBean($child)->bean_implements('ACL'), $child);
+        }
+    }
+
+    public function testEveryListedParentFieldExistsOnItsChildModule(): void
+    {
+        foreach ($this->parentDefinitions() as $child => $definition) {
+            $fields = BeanFactory::newBean($child)->field_defs;
+            foreach (['type_field', 'id_field'] as $key) {
+                if (isset($definition[$key])) {
+                    self::assertArrayHasKey($definition[$key], $fields, "$child.$key");
+                }
+            }
+        }
+    }
+
+    private function parentDefinitions(): array
+    {
+        $definitions = (new ReflectionClassConstant(ParentAccessResolver::class, 'PARENTS'))->getValue();
+        self::assertNotEmpty($definitions);
+
+        return $definitions;
+    }
+
     private function grantParentModules(array $levels): void
     {
         foreach (self::PARENT_MODULES as $module) {

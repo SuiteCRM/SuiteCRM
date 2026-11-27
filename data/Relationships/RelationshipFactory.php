@@ -147,20 +147,6 @@ class SugarRelationshipFactory
     }
 
     /**
-     * @param string $rhsModule
-     * @return array
-     */
-    public function getRelationshipDefsByRhsModule($rhsModule)
-    {
-        return array_filter(
-            $this->relationships,
-            static function ($def) use ($rhsModule) {
-                return isset($def['rhs_module']) && $def['rhs_module'] === $rhsModule;
-            }
-        );
-    }
-
-    /**
      * @param string $relationshipName
      * @return bool
      */
