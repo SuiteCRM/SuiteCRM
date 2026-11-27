@@ -292,7 +292,7 @@ class ModuleService
 
         $bean = $this->beanManager->newBeanSafe($module);
 
-        if (!$bean->ACLAccess('save') || $this->moduleAccessChecker->isReadOnlyThroughParent($bean)) {
+        if (!$bean->ACLAccess('save') || $this->moduleAccessChecker->isReadOnly($bean)) {
             throw new AccessDeniedException();
         }
 
@@ -473,7 +473,7 @@ class ModuleService
             $this->assertAdmin($module);
         }
 
-        if (!$bean->ACLAccess('save') || $this->moduleAccessChecker->isReadOnlyThroughParent($bean)) {
+        if (!$bean->ACLAccess('save') || $this->moduleAccessChecker->isReadOnly($bean)) {
             throw new AccessDeniedException();
         }
 
@@ -563,7 +563,7 @@ class ModuleService
 
         $this->assertNotSelf($module, $bean->id);
 
-        if (!$bean->ACLAccess('delete') || $this->moduleAccessChecker->isReadOnlyThroughParent($bean)) {
+        if (!$bean->ACLAccess('delete') || $this->moduleAccessChecker->isReadOnly($bean)) {
             throw new AccessDeniedException();
         }
 
