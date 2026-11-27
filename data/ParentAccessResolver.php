@@ -27,8 +27,18 @@
 
 class ParentAccessResolver
 {
-    /** @var array<string, string[]> */
-    private static $parentCache = [];
+    private const PARENTS = [
+        'AOS_Products_Quotes' => [
+            'type_field' => 'parent_type',
+            'id_field' => 'parent_id',
+            'modules' => ['AOS_Quotes', 'AOS_Invoices', 'AOS_Contracts'],
+        ],
+        'AOS_Line_Item_Groups' => [
+            'type_field' => 'parent_type',
+            'id_field' => 'parent_id',
+            'modules' => ['AOS_Quotes', 'AOS_Invoices', 'AOS_Contracts'],
+        ],
+    ];
 
     /**
      * @param SugarBean $bean
@@ -36,16 +46,7 @@ class ParentAccessResolver
      */
     public function getParentModules(SugarBean $bean): array
     {
-        if ($bean->bean_implements('ACL')) {
-            return [];
-        }
-
-        $module = $bean->module_name;
-        if (!array_key_exists($module, self::$parentCache)) {
-            self::$parentCache[$module] = $this->findParentModules($bean);
-        }
-
-        return self::$parentCache[$module];
+        return $this->getParentDefinition($bean)['modules'] ?? [];
     }
 
     /**
@@ -110,6 +111,7 @@ class ParentAccessResolver
 
         $db = DBManagerFactory::getInstance();
         $table = $bean->table_name;
+        $definition = $this->getParentDefinition($bean);
         $clauses = [];
 
         foreach ($this->getAccessibleParentModules($bean, $user, $view) as $parentModule) {
@@ -122,11 +124,24 @@ class ParentAccessResolver
             $subquery = 'SELECT id FROM ' . $parent->table_name . ' WHERE ' . $parent->table_name . '.deleted = 0'
                 . ($parentWhere !== '' ? ' AND (' . $parentWhere . ')' : '');
 
-            $clauses[] = '(' . $table . '.parent_type = ' . $db->quoted($parentModule)
-                . ' AND ' . $table . '.parent_id IN (' . $subquery . '))';
+            $clauses[] = '(' . $table . '.' . $definition['type_field'] . ' = ' . $db->quoted($parentModule)
+                . ' AND ' . $table . '.' . $definition['id_field'] . ' IN (' . $subquery . '))';
         }
 
         return $clauses ? '(' . implode(' OR ', $clauses) . ')' : '1=0';
+    }
+
+    /**
+     * @param SugarBean $bean
+     * @return array|null
+     */
+    private function getParentDefinition(SugarBean $bean): ?array
+    {
+        if ($bean->bean_implements('ACL')) {
+            return null;
+        }
+
+        return self::PARENTS[$bean->module_name] ?? null;
     }
 
     /**
@@ -135,60 +150,19 @@ class ParentAccessResolver
      */
     private function getParentRecord(SugarBean $bean): ?SugarBean
     {
-        if (empty($bean->parent_type) || empty($bean->parent_id)) {
+        $definition = $this->getParentDefinition($bean);
+        if ($definition === null) {
             return null;
         }
 
-        if (!in_array($bean->parent_type, $this->getParentModules($bean), true)) {
+        $module = $bean->{$definition['type_field']} ?? '';
+        $id = $bean->{$definition['id_field']} ?? '';
+        if (empty($module) || empty($id) || !in_array($module, $definition['modules'], true)) {
             return null;
         }
 
-        $parent = BeanFactory::getBean($bean->parent_type, $bean->parent_id);
+        $parent = BeanFactory::getBean($module, $id);
 
         return ($parent instanceof SugarBean && empty($parent->deleted)) ? $parent : null;
-    }
-
-    /**
-     * @param SugarBean $bean
-     * @return string[]
-     */
-    private function findParentModules(SugarBean $bean): array
-    {
-        $parentIdField = $this->getParentIdField($bean);
-        if ($parentIdField === null) {
-            return [];
-        }
-
-        $parents = [];
-        $definitions = SugarRelationshipFactory::getInstance()
-            ->getRelationshipDefsByRhsModule($bean->module_name);
-
-        foreach ($definitions as $definition) {
-            if (($definition['rhs_key'] ?? null) !== $parentIdField || empty($definition['lhs_module'])) {
-                continue;
-            }
-
-            $parent = BeanFactory::newBean($definition['lhs_module']);
-            if ($parent instanceof SugarBean && $parent->bean_implements('ACL')) {
-                $parents[] = $definition['lhs_module'];
-            }
-        }
-
-        return array_values(array_unique($parents));
-    }
-
-    /**
-     * @param SugarBean $bean
-     * @return string|null
-     */
-    private function getParentIdField(SugarBean $bean): ?string
-    {
-        foreach ((array) $bean->getFieldDefinitions() as $fieldDef) {
-            if (($fieldDef['type'] ?? null) === 'parent' && !empty($fieldDef['id_name'])) {
-                return $fieldDef['id_name'];
-            }
-        }
-
-        return null;
     }
 }
