@@ -40,6 +40,8 @@ use SuiteCRM\Exception\NotAllowedException;
 #[\AllowDynamicProperties]
 class ModuleAccessChecker
 {
+    private const READABLE_BY_ALL = ['Currencies'];
+
     /**
      * @var BeanManager
      */
@@ -73,6 +75,11 @@ class ModuleAccessChecker
         // ahead of the ACL check, which rejects Employees as it has no ACL actions; ModuleService
         // enforces the self/admin rules for both
         if ($module === 'Users' || $module === 'Employees') {
+            return;
+        }
+
+        // ahead of $adminOnlyList, which also lists Currencies to keep its admin screens admin-only
+        if (in_array($module, self::READABLE_BY_ALL, true)) {
             return;
         }
 
@@ -115,11 +122,16 @@ class ModuleAccessChecker
      * @param SugarBean $bean
      * @return bool
      */
-    public function isReadOnlyThroughParent(SugarBean $bean): bool
+    public function isReadOnly(SugarBean $bean): bool
     {
         global $current_user;
 
-        return !$current_user->isAdmin() && $this->parentAccess->getParentModules($bean);
+        if ($current_user->isAdmin()) {
+            return false;
+        }
+
+        return in_array($bean->module_name, self::READABLE_BY_ALL, true)
+            || $this->parentAccess->getParentModules($bean);
     }
 
     /**

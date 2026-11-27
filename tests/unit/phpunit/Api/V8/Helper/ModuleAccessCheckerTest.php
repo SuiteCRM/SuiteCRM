@@ -143,7 +143,7 @@ class ModuleAccessCheckerTest extends SuitePHPUnitFrameworkTestCase
     {
         $item = $this->lineItemOf($this->quoteAssignedTo($this->user->id));
 
-        self::assertTrue($this->checker->isReadOnlyThroughParent($item));
+        self::assertTrue($this->checker->isReadOnly($item));
     }
 
     public function testAdminsAreNotRestrictedThroughAParent(): void
@@ -152,7 +152,7 @@ class ModuleAccessCheckerTest extends SuitePHPUnitFrameworkTestCase
         $this->user->is_admin = 1;
 
         self::assertTrue($this->checker->canReadThroughParent($orphan));
-        self::assertFalse($this->checker->isReadOnlyThroughParent($orphan));
+        self::assertFalse($this->checker->isReadOnly($orphan));
         self::assertSame('', $this->checker->listWhereThroughParent($orphan));
     }
 
@@ -161,7 +161,7 @@ class ModuleAccessCheckerTest extends SuitePHPUnitFrameworkTestCase
         $account = BeanFactory::newBean('Accounts');
 
         self::assertTrue($this->checker->canReadThroughParent($account));
-        self::assertFalse($this->checker->isReadOnlyThroughParent($account));
+        self::assertFalse($this->checker->isReadOnly($account));
         self::assertSame('', $this->checker->listWhereThroughParent($account));
     }
 
@@ -214,7 +214,7 @@ class ModuleAccessCheckerTest extends SuitePHPUnitFrameworkTestCase
     #[DataProvider('childrenOfAFixedParent')]
     public function testChildStaysReadOnlyForNonAdmins(string $child, string $parent, string $field): void
     {
-        self::assertTrue($this->checker->isReadOnlyThroughParent(BeanFactory::newBean($child)));
+        self::assertTrue($this->checker->isReadOnly(BeanFactory::newBean($child)));
     }
 
     public function testModuleWithoutAclThatIsNotListedStaysClosed(): void
@@ -227,6 +227,31 @@ class ModuleAccessCheckerTest extends SuitePHPUnitFrameworkTestCase
     {
         $this->expectException(NotAllowedException::class);
         $this->checker->checkAccess('CampaignLog');
+    }
+
+    public function testCurrenciesAreOpenToEveryApiUser(): void
+    {
+        $this->checker->checkAccess('Currencies');
+
+        $this->addToAssertionCount(1);
+    }
+
+    public function testCurrenciesStayReadOnlyForNonAdmins(): void
+    {
+        self::assertTrue($this->checker->isReadOnly(BeanFactory::newBean('Currencies')));
+    }
+
+    public function testAdminsCanWriteCurrencies(): void
+    {
+        $this->user->is_admin = 1;
+
+        self::assertFalse($this->checker->isReadOnly(BeanFactory::newBean('Currencies')));
+    }
+
+    public function testOtherAdminOnlyModulesStayClosedToNonAdmins(): void
+    {
+        $this->expectException(NotAllowedException::class);
+        $this->checker->checkAccess('Schedulers');
     }
 
     public function testEveryListedChildModuleWithoutATypeFieldHasExactlyOneParentModule(): void

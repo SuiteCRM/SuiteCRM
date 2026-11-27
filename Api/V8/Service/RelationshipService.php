@@ -168,7 +168,7 @@ class RelationshipService
         $this->assertAdmin($sourceBean->module_dir);
 
         if (!$sourceBean->ACLAccess('view') || !$sourceBean->ACLAccess('edit') || !$sourceBean->ACLAccess('list')
-            || $this->moduleAccessChecker->isReadOnlyThroughParent($sourceBean)) {
+            || $this->moduleAccessChecker->isReadOnly($sourceBean)) {
             throw new AccessDeniedException();
         }
 
@@ -177,7 +177,7 @@ class RelationshipService
         $this->assertAdmin($relatedBean->module_dir);
 
         if (!$relatedBean->ACLAccess('view') || !$relatedBean->ACLAccess('list')
-            || $this->moduleAccessChecker->isReadOnlyThroughParent($relatedBean)) {
+            || $this->moduleAccessChecker->isReadOnly($relatedBean)) {
             throw new AccessDeniedException();
         }
 
@@ -212,7 +212,7 @@ class RelationshipService
         $this->assertAdmin($sourceBean->module_dir);
 
         if (!$sourceBean->ACLAccess('view') || !$sourceBean->ACLAccess('edit') || !$sourceBean->ACLAccess('list')
-            || $this->moduleAccessChecker->isReadOnlyThroughParent($sourceBean)) {
+            || $this->moduleAccessChecker->isReadOnly($sourceBean)) {
             throw new AccessDeniedException();
         }
 
@@ -221,7 +221,7 @@ class RelationshipService
         $this->assertAdmin($relatedBean->module_dir);
 
         if (!$relatedBean->ACLAccess('view') || !$relatedBean->ACLAccess('list')
-            || $this->moduleAccessChecker->isReadOnlyThroughParent($relatedBean)) {
+            || $this->moduleAccessChecker->isReadOnly($relatedBean)) {
             throw new AccessDeniedException();
         }
 
@@ -272,7 +272,7 @@ class RelationshipService
         $this->assertAdmin($sourceBean->module_dir);
 
         if (!$sourceBean->ACLAccess('view') || !$sourceBean->ACLAccess('edit') || !$sourceBean->ACLAccess('list')
-            || $this->moduleAccessChecker->isReadOnlyThroughParent($sourceBean)) {
+            || $this->moduleAccessChecker->isReadOnly($sourceBean)) {
             throw new AccessDeniedException();
         }
 
@@ -299,7 +299,7 @@ class RelationshipService
         $this->assertAdmin($relatedBean->module_dir);
 
         if (!$relatedBean->ACLAccess('view') || !$relatedBean->ACLAccess('list')
-            || $this->moduleAccessChecker->isReadOnlyThroughParent($relatedBean)) {
+            || $this->moduleAccessChecker->isReadOnly($relatedBean)) {
             throw new AccessDeniedException();
         }
 
