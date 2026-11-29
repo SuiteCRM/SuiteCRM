@@ -4562,8 +4562,9 @@ class InboundEmail extends SugarBean
      * @param string $emailId The GUID of the email saved prior to calling this method
      * @param array $breadcrumb Default 0, build up of the parts mapping
      * @param bool $forDisplay Default false
+     * @param int $options IMAP fetch flags; FT_UID when $msgNo is a UID.
      */
-    public function saveAttachments($msgNo, $parts, $emailId, $breadcrumb, $forDisplay = null)
+    public function saveAttachments($msgNo, $parts, $emailId, $breadcrumb, $forDisplay = null, $options = 0)
     {
         global $sugar_config;
         /*
@@ -4592,7 +4593,7 @@ class InboundEmail extends SugarBean
             // check if we need to recurse into the object
             //if($part->type == 1 && !empty($part->parts)) {
             if (isset($part->parts) && !empty($part->parts) && !(isset($part->subtype) && strtolower($part->subtype) == 'rfc822')) {
-                $this->saveAttachments($msgNo, $part->parts, $emailId, $thisBc, $forDisplay);
+                $this->saveAttachments($msgNo, $part->parts, $emailId, $thisBc, $forDisplay, $options);
                 continue;
             } elseif ($part->ifdisposition) {
                 // we will take either 'attachments' or 'inline'
@@ -4662,7 +4663,7 @@ class InboundEmail extends SugarBean
                     }
                 }
             }
-            $this->saveAttachmentBinaries($attach, $msgNo, $thisBc, $part, $forDisplay);
+            $this->saveAttachmentBinaries($attach, $msgNo, $thisBc, $part, $forDisplay, $options);
         } // end foreach
     }
 
@@ -4717,8 +4718,9 @@ class InboundEmail extends SugarBean
      * @param string thisBc Breadcrumb to navigate email structure to find the content
      * @param object part IMAP standard object that contains the "parts" of this section of email
      * @param bool $forDisplay
+     * @param int $options IMAP fetch flags; FT_UID when $msgNo is a UID.
      */
-    public function saveAttachmentBinaries($attach, $msgNo, $thisBc, $part, $forDisplay)
+    public function saveAttachmentBinaries($attach, $msgNo, $thisBc, $part, $forDisplay, $options = 0)
     {
         $cacheDir = $GLOBALS['sugar_config']['cache_dir'] . 'images/';
 
@@ -4744,7 +4746,7 @@ class InboundEmail extends SugarBean
 
                 return false;
             }
-            $msgPartRaw = $this->getImap()->fetchBody($msgNo, $thisBc);
+            $msgPartRaw = $this->getImap()->fetchBody($msgNo, $thisBc, $options);
             // deal with attachment encoding and decode the text string
             $msgPart = $this->handleTranserEncoding($msgPartRaw, $part->encoding);
 
@@ -5431,12 +5433,31 @@ class InboundEmail extends SugarBean
         // UNCOMMENT THIS IF YOU HAVE THIS PROBLEM!  See notes on Bug # 45477
         // $this->markEmails($uid, "read");
 
-        if (empty($msgNo) && !empty($uid)) {
+        $isImap = !$this->isPop3Protocol();
+        if ($isImap) {
+            if (!$this->getImap()->isValidStream($this->conn)
+                || (!is_string($uid) && !is_int($uid)) || !ctype_digit((string)$uid) || (int)$uid < 1) {
+                return false;
+            }
+            // Browser sequence numbers can be stale after an expunge.
+            $msgNo = $this->getImap()->getMessageNo((int)$uid);
+            if ($msgNo < 1) {
+                return false;
+            }
+        } elseif (empty($msgNo) && !empty($uid)) {
             $msgNo = $this->getImap()->getMessageNo((int)$uid);
         }
+        $messageNumber = $isImap ? (int)$uid : $msgNo;
+        $fetchOptions = $isImap ? FT_UID : 0;
 
-        $fullHeader = $this->getImap()->fetchHeader($msgNo);
+        $fullHeader = $this->getImap()->fetchHeader($messageNumber, $fetchOptions);
+        if ($isImap && (!is_string($fullHeader) || $fullHeader === '')) {
+            return false;
+        }
         $header = $this->getImap()->rfc822ParseHeaders($fullHeader);
+        if ($isImap && !is_object($header)) {
+            return false;
+        }
         $message_id = isset($header->message_id) ? $header->message_id : '';
 
         // reset inline images cache
@@ -5448,7 +5469,10 @@ class InboundEmail extends SugarBean
         if ($forDisplay || $dupeCheckResult) {
             $GLOBALS['log']->debug('*********** NO duplicate found, continuing with processing.');
 
-            $structure = $this->getImap()->fetchStructure($msgNo); // map of email
+            $structure = $this->getImap()->fetchStructure($messageNumber, $fetchOptions); // map of email
+            if ($isImap && (!is_object($structure) || !isset($structure->type))) {
+                return false;
+            }
 
             ///////////////////////////////////////////////////////////////////
             ////	CREATE SEED EMAIL OBJECT
@@ -5482,7 +5506,7 @@ class InboundEmail extends SugarBean
             // parts defines attachments - be mindful of .html being interpreted as an attachment
             if ($structure->type == 1 && !empty($structure->parts)) {
                 $GLOBALS['log']->debug('InboundEmail found multipart email - saving attachments if found.');
-                $this->saveAttachments($msgNo, $structure->parts, $email->id, 0, $forDisplay);
+                $this->saveAttachments($messageNumber, $structure->parts, $email->id, 0, $forDisplay, $fetchOptions);
             } elseif ($structure->type == 0) {
                 $UUEncodedEmail = $this->isUuencode($email->description) ? true : false;
                 /*
@@ -5662,15 +5686,15 @@ class InboundEmail extends SugarBean
         ////	DEAL WITH THE MAILBOX
         if (!$forDisplay) {
             if (!$isGroupFolderExists) {
-                $r = $this->getImap()->setFlagFull($msgNo, '\\SEEN');
+                $r = $this->getImap()->setFlagFull($messageNumber, '\\SEEN', $isImap ? ST_UID : 0);
             } else {
-                $r = $this->getImap()->clearFlagFull($msgNo, '\\SEEN');
+                $r = $this->getImap()->clearFlagFull($messageNumber, '\\SEEN', $isImap ? ST_UID : 0);
             }
 
             // if delete_seen, mark msg as deleted
             if ($this->delete_seen == 1 && !$forDisplay) {
                 $GLOBALS['log']->info("INBOUNDEMAIL: delete_seen == 1 - deleting email");
-                $this->getImap()->setFlagFull($msgNo, '\\DELETED');
+                $this->getImap()->setFlagFull($messageNumber, '\\DELETED', $isImap ? ST_UID : 0);
             }
         }
         // for display - don't touch server files?
@@ -5839,6 +5863,7 @@ class InboundEmail extends SugarBean
             $email->msgNo = $msgNo;
             $email->uid = $uid;
             $email->inbound_email_record = $this->id;
+            $email->folder = $this->mailbox;
 
             return $email;
         }
@@ -6519,20 +6544,23 @@ class InboundEmail extends SugarBean
         /*
          * Try to recycle the current connection to reduce response times
          */
-        if ($this->getImap()->isValidStream($this->getImap()->getConnection())) {
+        if ($this->getImap()->isValidStream($this->conn)
+            && $this->getImap()->isValidStream($this->getImap()->getConnection())) {
             if ($force) {
                 // force disconnect
                 $this->getImap()->close();
-            }
-
-            if ($this->getImap()->ping()) {
-                // we have a live connection
-                $this->getImap()->reopen($connectString, CL_EXPUNGE);
+            } elseif (!$this->getImap()->ping() || !$this->getImap()->reopen($connectString, CL_EXPUNGE)) {
+                // Do not continue with the previously selected mailbox.
+                $this->getImap()->close();
+                $this->conn = false;
+                return "false";
             }
         }
 
         // final test
-        if (!$this->getImap()->isValidStream($this->getImap()->getConnection()) && !$test) {
+        if (($force
+            || !$this->getImap()->isValidStream($this->conn)
+            || !$this->getImap()->isValidStream($this->getImap()->getConnection())) && !$test) {
 
             $imapUser = $this->email_user;
             [$imapPassword, $imapOAuthConnectionOptions] = $this->getOAuthCredentials($this->email_password, CL_EXPUNGE);
@@ -6595,7 +6623,7 @@ class InboundEmail extends SugarBean
 
 
             return $msg;
-        } elseif (!$this->getImap()->isValidStream($this->getImap()->getConnection())) {
+        } elseif (!$this->getImap()->isValidStream($this->conn)) {
             $GLOBALS['log']->fatal('Couldn\'t connect to mail server id: ' . $this->id);
 
             return "false";
