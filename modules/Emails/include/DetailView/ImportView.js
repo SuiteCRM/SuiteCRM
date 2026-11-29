@@ -73,20 +73,26 @@
      * @type {undefined|String}
      */
     self.email.msgno = undefined;
+    self.email.folder = undefined;
 
     /**
      * Where selects ok in messageBox
      * @param {MouseEvent} e
      */
     self.messageBoxOkHandler = function(e, caller) {
+      if (!self.email.folder) {
+        console.error('Unable to import email without its originating folder.');
+        return;
+      }
       self.messageBox.hideFooter();
       self.messageBox.setTitle(SUGAR.language.translate('', 'LBL_EMAIL_IMPORTING_EMAIL'));
 
       var view = self.messageBox.controls.modal.content.find('[name="EditNonImported"]');
-      var action = 'index.php?module=Emails&action=ImportAndShowDetailView&folder=INBOXTestInbox&folder=inbound'+
-        '&inbound_email_record='+self.email.inboundEmailRecord +
-        '&uid='+ self.email.uid +
-        '&msgno=' + self.email.msgno;
+      var action = 'index.php?module=Emails&action=ImportAndShowDetailView&folder=inbound'+
+        '&folder_name=' + encodeURIComponent(self.email.folder) +
+        '&inbound_email_record=' + encodeURIComponent(self.email.inboundEmailRecord) +
+        '&uid=' + encodeURIComponent(self.email.uid) +
+        '&msgno=' + encodeURIComponent(self.email.msgno);
 
       $('<div class="in-progress"><img src="themes/'+SUGAR.themes.theme_name+'/images/loading.gif"></div>')
         .prependTo(view.parent());
@@ -127,6 +133,7 @@
       self.email.inboundEmailRecord = caller.attr('data-inbound-email-record');
       self.email.uid = caller.attr('data-email-uid');
       self.email.msgno = caller.attr('data-email-msgno');
+      self.email.folder = caller.attr('data-email-folder');
 
       self.messageBox = messageBox({'size': 'lg'});
 
