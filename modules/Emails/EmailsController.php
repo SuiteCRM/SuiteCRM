@@ -594,15 +594,28 @@ class EmailsController extends SugarController
         $db = DBManagerFactory::getInstance();
         if (isset($_REQUEST['inbound_email_record']) && !empty($_REQUEST['inbound_email_record'])) {
             $inboundEmail = BeanFactory::newBean('InboundEmail');
-            $inboundEmail->retrieve($db->quote($_REQUEST['inbound_email_record']), true, true);
-            $inboundEmail->connectMailserver();
-            $importedEmailId = $inboundEmail->returnImportedEmail($_REQUEST['msgno'], $_REQUEST['uid']);
-
-            // Set the fields which have been posted in the request
-            $this->bean = $this->setAfterImport($importedEmailId, $_REQUEST);
+            if (!$inboundEmail->retrieve($db->quote($_REQUEST['inbound_email_record']), true, true)
+                || !$inboundEmail->ACLAccess('view')) {
+                header('location:index.php?module=Emails&action=index');
+                return;
+            }
+            if (!$inboundEmail->isPop3Protocol()
+                && (($_REQUEST['folder'] ?? '') !== 'inbound' || empty($_REQUEST['folder_name']))) {
+                header('location:index.php?module=Emails&action=index');
+                return;
+            }
+            if ($inboundEmail->connectMailserver() !== 'true') {
+                header('location:index.php?module=Emails&action=index');
+                return;
+            }
+            $importedEmailId = $inboundEmail->returnImportedEmail($_REQUEST['msgno'] ?? null, $_REQUEST['uid'] ?? null);
 
             if ($importedEmailId !== false) {
+                // Set the fields which have been posted in the request
+                $this->bean = $this->setAfterImport($importedEmailId, $_REQUEST);
                 header('location:index.php?module=Emails&action=DetailView&record=' . $importedEmailId);
+            } else {
+                header('location:index.php?module=Emails&action=index');
             }
         } else {
             // When something fail redirect user to index
@@ -631,22 +644,39 @@ class EmailsController extends SugarController
 
         if (isset($_REQUEST['inbound_email_record']) && !empty($_REQUEST['inbound_email_record'])) {
             $inboundEmail = BeanFactory::getBean('InboundEmail', $db->quote($_REQUEST['inbound_email_record']));
+            if (empty($inboundEmail->id) || !$inboundEmail->ACLAccess('view')) {
+                header('location:index.php?module=Emails&action=index');
+                return;
+            }
+            if (!$inboundEmail->isPop3Protocol()
+                && (empty($_REQUEST['folder'])
+                    || ($_REQUEST['folder'] === 'inbound' && empty($_REQUEST['folder_name'])))) {
+                header('location:index.php?module=Emails&action=index');
+                return;
+            }
             if (isset($_REQUEST['folder']) && !empty($_REQUEST['folder'])) {
                 $inboundEmail->mailbox = $_REQUEST['folder'];
             }
-            $inboundEmail->connectMailserver();
+            if ($inboundEmail->connectMailserver() !== 'true') {
+                header('location:index.php?module=Emails&action=index');
+                return;
+            }
 
             if (isset($_REQUEST['all']) && $_REQUEST['all'] === 'true') {
                 // import all in folder
                 $importedEmailsId = $inboundEmail->importAllFromFolder();
                 foreach ($importedEmailsId as $importedEmailId) {
-                    $this->bean = $this->setAfterImport($importedEmailId, $_REQUEST);
+                    if ($importedEmailId !== false) {
+                        $this->bean = $this->setAfterImport($importedEmailId, $_REQUEST);
+                    }
                 }
             } else {
                 foreach ($_REQUEST['uid'] as $uid) {
                     $msgno = $_REQUEST['msgno'] ?? '';
                     $importedEmailId = $inboundEmail->returnImportedEmail($msgno, $uid);
-                    $this->bean = $this->setAfterImport($importedEmailId, $_REQUEST);
+                    if ($importedEmailId !== false) {
+                        $this->bean = $this->setAfterImport($importedEmailId, $_REQUEST);
+                    }
                 }
             }
         } else {
@@ -976,6 +1006,10 @@ class EmailsController extends SugarController
      */
     protected function setAfterImport($importedEmailId, $request)
     {
+        if (empty($importedEmailId)) {
+            return false;
+        }
+
         $emails = BeanFactory::getBean("Emails", $importedEmailId) ?? '';
 
         if (!empty($emails)) {
