@@ -403,7 +403,13 @@ class Importer
                     }
                 }
             }
-            $this->saveImportBean($focus, $newRecord);
+            try {
+                $this->saveImportBean($focus, $newRecord);
+            } catch (\SuiteCRM\Exception\RecordValidationException $e) {
+                $this->importSource->writeError($e->getMessage(), $e->getFieldName(), $e->getFieldValue());
+                $this->_undoCreatedBeans(ImportFieldSanitize::$createdBeans);
+                return;
+            }
             // Update the created/updated counter
             $this->importSource->markRowAsImported($newRecord);
         } else {
