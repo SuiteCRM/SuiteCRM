@@ -142,10 +142,17 @@ class templateParser
                 if ($value !== '' && isset($repl_arr['aos_products_quotes_discount'])) {
                     if ($isValidator->isPercentageField($repl_arr['aos_products_quotes_discount'])) {
                         $sep = get_number_separators();
-                        $value = rtrim(
-                            rtrim(format_number($value), '0'),
-                            $sep[1]
-                        ) . $app_strings['LBL_PERCENTAGE_SYMBOL'];
+                        $decimalSeparator = $sep[1];
+                        $formattedDiscount = format_number(
+                            unformat_number($value)
+                        );
+                        if (str_contains($formattedDiscount, $decimalSeparator)) {
+                            $formattedDiscount = rtrim(
+                                rtrim($formattedDiscount, '0'),
+                                $decimalSeparator
+                            );
+                        }
+                        $value = $formattedDiscount . $app_strings['LBL_PERCENTAGE_SYMBOL'];
                     }
                 } else {
                     $value = '';
