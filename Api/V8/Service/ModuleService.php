@@ -149,7 +149,6 @@ class ModuleService
 
         // negative numbers are validated in params
         $offset = $number !== 0 ? ($number - 1) * $size : $number;
-        $realRowCount = $this->beanManager->countRecords($module, $where, $bean);
         $limit = $size === BeanManager::DEFAULT_ALL_RECORDS ? BeanManager::DEFAULT_LIMIT : $size;
         $deleted = $params->getDeleted();
 
@@ -164,7 +163,7 @@ class ModuleService
                 && strpos($where, 'email2') !== false)
         ) {
 
-            $selectedModule = strtolower($module);
+            $selectedModule = $bean->getTableName();
 
             // Selects Module or COUNT(*) and will add one to the query.
             $idSelect = 'SELECT ' . $selectedModule . '.id ';
@@ -180,6 +179,10 @@ class ModuleService
             $modifiedWhere = str_replace($selectedModule.'.email1',
                 'email_addresses.email_address', $where);
             $where = $modifiedWhere;
+            if ($module === 'Employees') {
+                // The custom query bypasses Employee::create_new_list_query().
+                $where = '(' . $where . ') AND ' . $selectedModule . '.portal_only = 0';
+            }
 
             // Sets and adds deleted to the query
             if ($deleted === false) {
@@ -216,6 +219,7 @@ class ModuleService
             $beanResult['list'] = $beanList;
             $beanListResponse = new BeanListResponse($beanResult);
         } else {
+            $realRowCount = $this->beanManager->countRecords($module, $where, $bean);
             $beanListResponse = $this->beanManager->getList($module)
                 ->orderBy($orderBy)
                 ->where($where)
