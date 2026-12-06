@@ -49,6 +49,8 @@ if (!defined('sugarEntry') || !sugarEntry) {
 #[\AllowDynamicProperties]
 class Campaign extends SugarBean
 {
+    public const EMAIL_CAMPAIGN_TYPES = ['Email', 'NewsLetter', 'Survey'];
+
     public $field_name_map;
 
     // Stored fields
