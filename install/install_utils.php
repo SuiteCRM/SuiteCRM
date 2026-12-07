@@ -1032,8 +1032,8 @@ EOQ;
     
     RewriteRule ^ep/(.*?)$ index.php?entryPoint=$1 [L,QSA]
     
-    # Must stay above the block below: lets theme, include and Survey image assets through
-    RewriteRule ^(themes|include|modules/Surveys/imgs)/ - [L]
+    # Must stay above the block below: lets theme, include, custom theme/module and Survey image assets through
+    RewriteRule ^(themes|include|custom/themes|custom/modules|modules/Surveys/imgs)/ - [L]
     RewriteRule \.(shtml|shtm|svgz?|xml)$ - [F,NC]
 
     # --------- DEPRECATED --------
