@@ -230,6 +230,19 @@ eoq;
     ////	END MAKE BACKUPS OF TARGET FILES
     ///////////////////////////////////////////////////////////////////////////////
 
+    // Must run before pre_install, SugarMerge and the file copy below, and must not depend on $errors:
+    // the copy still runs when the backup step fails.
+    if ((defined('MODULE_INSTALLER_PACKAGE_SCAN') && MODULE_INSTALLER_PACKAGE_SCAN)
+        || !empty($GLOBALS['sugar_config']['moduleInstaller']['packageScan'])) {
+        require_once('ModuleInstall/ModuleScanner.php');
+        $ms = new ModuleScanner();
+        $ms->scanPackage($unzip_dir);
+        if ($ms->hasIssues()) {
+            $ms->displayIssues();
+            sugar_cleanup(true);
+        }
+    }
+
     ///////////////////////////////////////////////////////////////////////////////
     ////	HANDLE PREINSTALL SCRIPTS
     if (empty($errors)) {

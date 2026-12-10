@@ -42,6 +42,39 @@ if (!defined('sugarEntry') || !sugarEntry) {
     die('Not A Valid Entry Point');
 }
 
+function download_find_image_owner($db, $imageFileId)
+{
+    $imageOwnerId = null;
+    $imageOwnerModule = null;
+    $quotedImageId = $db->quote($imageFileId);
+    global $beanList;
+    foreach ($beanList as $ownerModule => $ownerClass) {
+        $ownerSeed = BeanFactory::newBean($ownerModule);
+        if (empty($ownerSeed) || empty($ownerSeed->field_defs)) {
+            continue;
+        }
+        foreach ($ownerSeed->field_defs as $ownerField => $ownerFieldDef) {
+            if (empty($ownerFieldDef['type']) || $ownerFieldDef['type'] !== 'image' || !preg_match('/^\w+$/', $ownerField)) {
+                continue;
+            }
+            $ownerSource = isset($ownerFieldDef['source']) ? $ownerFieldDef['source'] : 'db';
+            if ($ownerSource === 'custom_fields') {
+                $imageQuery = "SELECT {$ownerSeed->getTableName()}.id FROM {$ownerSeed->getTableName()} INNER JOIN {$ownerSeed->get_custom_table_name()} ON {$ownerSeed->get_custom_table_name()}.id_c = {$ownerSeed->getTableName()}.id WHERE {$ownerSeed->get_custom_table_name()}.{$ownerField} = '{$quotedImageId}' AND {$ownerSeed->getTableName()}.deleted = 0";
+            } elseif ($ownerSource === 'db') {
+                $imageQuery = "SELECT id FROM {$ownerSeed->getTableName()} WHERE {$ownerField} = '{$quotedImageId}' AND deleted = 0";
+            } else {
+                continue;
+            }
+            $imageOwnerId = $db->getOne($imageQuery);
+            if (!empty($imageOwnerId)) {
+                $imageOwnerModule = $ownerModule;
+                break 2;
+            }
+        }
+    }
+    return !empty($imageOwnerModule) ? BeanFactory::getBean($imageOwnerModule, $imageOwnerId) : null;
+}
+
 $db = DBManagerFactory::getInstance();
 
 if ((!isset($_REQUEST['isProfile']) && empty($_REQUEST['id'])) || empty($_REQUEST['type']) || !isset($_SESSION['authenticated_user_id'])) {
@@ -60,7 +93,10 @@ if ((!isset($_REQUEST['isProfile']) && empty($_REQUEST['id'])) || empty($_REQUES
     $app_strings = return_application_language($GLOBALS['current_language']);
     $mod_strings = return_module_language($GLOBALS['current_language'], 'ACL');
     $file_type = strtolower($_REQUEST['type']);
-    if (!isset($_REQUEST['isTempFile'])) {
+    $isTempFileFlow = isset($_REQUEST['isTempFile']) && ($_REQUEST['type'] === 'SugarFieldImage' || in_array($file_type, array('temp', 'import'), true));
+    $image_field = null;
+    $image_id = $_REQUEST['id'];
+    if (!$isTempFileFlow) {
         //Custom modules may have capitalizations anywhere in their names. We should check the passed in format first.
         require('include/modules.php');
         $module = $db->quote($_REQUEST['type']);
@@ -86,8 +122,26 @@ if ((!isset($_REQUEST['isProfile']) && empty($_REQUEST['id'])) || empty($_REQUES
         }
 
         $focus = BeanFactory::newBean($module);
-        $focus->retrieve($_REQUEST['id']);
-        $isDocument = isset($focus->object_name) && $focus->object_name == 'Document';
+
+        // id here is really id_field for image fields. But since both "id" and "field" can also have
+        // underscores in them, we'll try out parts starting from the end, checking if we get a valid
+        // image field name.
+        // Some edge cases might be impossible to untangle (ids that contain field names,
+        // and field names that partially contain others, e.g. name and first_name).
+        $parts = explode('_', $image_id);
+        $index = count($parts) - 1;
+        while ($index) {
+            $possible_field = implode('_', array_slice($parts, $index)); // final parts, from index to end
+            if (($focus->field_defs[$possible_field]['type'] ?? '') === 'image') {
+                $image_field = $possible_field;
+                $image_id = implode('_', array_slice($parts, 0, $index)); // initial parts, up to index
+                break;
+            }
+            $index--;
+        }
+
+        $focus->retrieve($image_id);
+        $isDocument = $image_field === null && isset($focus->object_name) && $focus->object_name == 'Document';
 
         if (empty($focus->id) && $isDocument) {
             $focusRevision = BeanFactory::newBean('DocumentRevisions');
@@ -117,45 +171,95 @@ if ((!isset($_REQUEST['isProfile']) && empty($_REQUEST['id'])) || empty($_REQUES
         }
 
         // See if it is a remote file, if so, send them that direction
-        if (isset($focus->doc_url) && !empty($focus->doc_url)) {
+        if ($image_field === null && !empty($focus->doc_url)) {
+            if (!validate_external_host($focus->doc_url)) {
+                sugar_die($app_strings['ERROR_TYPE_NOT_VALID']);
+            }
             header('Location: ' . $focus->doc_url);
             sugar_die("Remote file detected, location header sent.");
         }
 
         if (isset($focusRevision) && isset($focusRevision->doc_url) && !empty($focusRevision->doc_url)) {
+            if (!validate_external_host($focusRevision->doc_url)) {
+                sugar_die($app_strings['ERROR_TYPE_NOT_VALID']);
+            }
             header('Location: ' . $focusRevision->doc_url);
             sugar_die("Remote file detected, location header sent.");
         }
     } // if
 
-    // id here is really id_field. But since both "id" and "field" can also have underscores in them,
-    // we'll try out parts starting from the end, checking if we get a valid field name.
-    // Some edge cases might be impossible to untangle (ids that contain field names,
-    // and field names that partially contain others, e.g. name and first_name).
-    // TODO: drop this ugly scheme of passing ids together with field names - just pass them in separately...
-    $image_field = null;
-    $image_id = $_REQUEST['id'];
-    $parts = explode('_', $image_id);
-    $index = count($parts) - 1;
-    while ($index) {
-        $possible_field = implode('_', array_slice($parts, $index)); // final parts, from index to end
-        if (isset($focus->field_defs[$possible_field])) {
-            $image_field = $possible_field;
-            $image_id = implode('_', array_slice($parts, 0, $index)); // initial parts, up to index
-            break;
+    $isWebToLeadForm = false;
+    if (isset($_REQUEST['isTempFile']) && $file_type == 'temp' && !isset($_REQUEST['ieId']) && !empty($_REQUEST['id'])) {
+        $quotedTempId = $db->quote($_REQUEST['id']);
+        $tempOwnerBean = null;
+        $tempOwnerFound = false;
+        $tempNoteId = $db->getOne("SELECT id FROM notes WHERE id = '{$quotedTempId}'");
+        if (!empty($tempNoteId)) {
+            $tempOwnerFound = true;
+            $tempOwnerBean = BeanFactory::getBean('Notes', $tempNoteId);
         }
-        $index--;
+        if (!$tempOwnerFound) {
+            $tempDocumentId = $db->getOne("SELECT document_id FROM document_revisions WHERE id = '{$quotedTempId}'");
+            if (!empty($tempDocumentId)) {
+                $tempOwnerFound = true;
+                $tempOwnerBean = BeanFactory::getBean('Documents', $tempDocumentId);
+            }
+        }
+        if (!$tempOwnerFound && $db->tableExists('kbdocument_revisions')) {
+            $tempKbDocumentId = $db->getOne("SELECT kbdocument_id FROM kbdocument_revisions WHERE document_revision_id = '{$quotedTempId}'");
+            if (!empty($tempKbDocumentId)) {
+                $tempOwnerFound = true;
+                $tempOwnerBean = BeanFactory::getBean('KBDocuments', $tempKbDocumentId);
+            }
+        }
+        if (!$tempOwnerFound) {
+            $tempOwnerBean = download_find_image_owner($db, $_REQUEST['id']);
+            $tempOwnerFound = !empty($tempOwnerBean);
+        }
+        $isWebToLeadForm = isset($_REQUEST['tempName']) && $_REQUEST['tempName'] === 'WebToLeadForm.html'
+            && is_string($_REQUEST['id'])
+            && preg_match('/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i', $_REQUEST['id']);
+        if (!$tempOwnerFound && !$isWebToLeadForm) {
+            die($mod_strings['LBL_NO_ACCESS']);
+        }
+        if ($tempOwnerFound && (empty($tempOwnerBean) || empty($tempOwnerBean->id) || !$tempOwnerBean->ACLAccess('view'))) {
+            die($mod_strings['LBL_NO_ACCESS']);
+        }
     }
 
     if (isset($_REQUEST['ieId']) && isset($_REQUEST['isTempFile'])) {
+        $ieAccount = BeanFactory::getBean('InboundEmail', $_REQUEST['ieId']);
+        if (empty($ieAccount) || empty($ieAccount->id) || !$ieAccount->ACLAccess('view')) {
+            die($mod_strings['LBL_NO_ACCESS']);
+        }
         $local_location = sugar_cached("modules/Emails/{$_REQUEST['ieId']}/attachments/{$_REQUEST['id']}");
     } elseif (isset($_REQUEST['isTempFile']) && $file_type == "import") {
-        $local_location = "upload://import/{$_REQUEST['tempName']}";
+        $importTempName = isset($_REQUEST['tempName']) ? (string) $_REQUEST['tempName'] : '';
+        $importPattern = '/^(misc|dupes|dupesdisplay|error|errorrecords|errorrecordsonly|status)_'
+            . preg_quote((string) $GLOBALS['current_user']->id, '/') . '\.csv$/';
+        if (empty($GLOBALS['current_user']->id) || !preg_match($importPattern, $importTempName)) {
+            die($mod_strings['LBL_NO_ACCESS']);
+        }
+        $local_location = "upload://import/{$importTempName}";
+    } elseif ($isWebToLeadForm) {
+        $local_location = "upload://webtolead/{$_REQUEST['id']}";
     } else {
         $local_location = "upload://{$_REQUEST['id']}";
+        if (isset($_REQUEST['isTempFile']) && strpos((string) $_REQUEST['id'], 'IMPORT_') === 0) {
+            $importSourcePattern = '/^IMPORT_\w+_' . preg_quote((string) $GLOBALS['current_user']->id, '/') . '$/';
+            if (empty($GLOBALS['current_user']->id) || !preg_match($importSourcePattern, (string) $_REQUEST['id'])) {
+                die($mod_strings['LBL_NO_ACCESS']);
+            }
+        }
     }
 
     if (isset($_REQUEST['isTempFile']) && ($_REQUEST['type'] == "SugarFieldImage")) {
+        if (!empty($_REQUEST['id'])) {
+            $imageOwnerBean = download_find_image_owner($db, $_REQUEST['id']);
+            if (empty($imageOwnerBean) || empty($imageOwnerBean->id) || !$imageOwnerBean->ACLAccess('view')) {
+                die($mod_strings['LBL_NO_ACCESS']);
+            }
+        }
         $local_location = "upload://{$_REQUEST['id']}";
     }
 

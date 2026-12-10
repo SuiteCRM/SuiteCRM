@@ -29,6 +29,16 @@ if (!empty($GLOBALS['beanList'][$module])) {
 $groupFocus = BeanFactory::newBean('SecurityGroups');
 $groupFocus->retrieve($securitygroup);
 
+if (!$current_user->isAdmin() && ($module === 'Users' || !ACLController::checkAccess('SecurityGroups', 'edit', true))) {
+    ACLController::displayNoAccess(true);
+    sugar_cleanup(true);
+}
+
+if (!$current_user->isAdmin() && !array_key_exists((string)$groupFocus->id, SecurityGroup::getUserSecurityGroups($current_user->id))) {
+    ACLController::displayNoAccess(true);
+    sugar_cleanup(true);
+}
+
 
 
 
@@ -71,7 +81,9 @@ if (isset($_POST['mass']) && is_array($_POST['mass'])) {
         if (isset($_POST['Delete'])) {
             $sugarbean->retrieve($id);
 
-            //if($sugarbean->ACLAccess('Delete')){
+            if (!$sugarbean->ACLAccess('Delete')) {
+                continue;
+            }
 
             $GLOBALS['log']->debug("MassAssign - deleting relationship: $groupFocus->name");
             if ($sugarbean->module_dir == 'Users') {
@@ -86,11 +98,12 @@ if (isset($_POST['mass']) && is_array($_POST['mass'])) {
 
         //As of 6.3.0 many-to-many requires a link field set in both modules...so lets bypass that
                 //$groupFocus->removeGroupFromRecord($sugarbean->module_dir, $id, $groupFocus->id);
-            //}
         } else {
             $sugarbean->retrieve($id);
 
-            //if($sugarbean->ACLAccess('Save')){
+            if (!$sugarbean->ACLAccess('Save')) {
+                continue;
+            }
 
             $GLOBALS['log']->debug("MassAssign - adding relationship: $groupFocus->name");
             if ($sugarbean->module_dir == 'Users') {
@@ -117,9 +130,6 @@ if (isset($_POST['mass']) && is_array($_POST['mass'])) {
                     $groupFocus->addGroupToRecord($sugarbean->module_dir, $id, $groupFocus->id);
                 }
                 */
-
-
-            //}
         }
     }
 }

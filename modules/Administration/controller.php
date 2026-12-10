@@ -77,7 +77,12 @@ class AdministrationController extends SugarController
 
     public function action_savelanguages()
     {
-        global $sugar_config, $current_language, $mod_strings;
+        global $sugar_config, $current_language, $mod_strings, $current_user, $app_strings;
+
+        if (!is_admin($current_user)) {
+            sugar_die($app_strings['ERR_NOT_ADMIN']);
+        }
+
         $toDecode = html_entity_decode((string) $_REQUEST['disabled_langs'], ENT_QUOTES);
         $disabled_langs = json_decode($toDecode);
         $toDecode = html_entity_decode((string) $_REQUEST['enabled_langs'], ENT_QUOTES);
@@ -145,6 +150,12 @@ class AdministrationController extends SugarController
 
     public function action_UpdateAjaxUI()
     {
+        global $current_user, $app_strings;
+
+        if (!is_admin($current_user)) {
+            sugar_die($app_strings['ERR_NOT_ADMIN']);
+        }
+
         require_once('modules/Configurator/Configurator.php');
         $cfg = new Configurator();
         $disabled = json_decode(html_entity_decode((string) $_REQUEST['disabled_modules'], ENT_QUOTES));

@@ -334,6 +334,9 @@ function get_user_module_list($user)
     global $modInvisList;
 
     foreach ($modInvisList as $invis) {
+        if (!is_admin($user) && in_array($invis, ['OAuth2Tokens', 'OAuth2Clients', 'OAuth2AuthCodes'], true)) {
+            continue;
+        }
         $modules[$invis] = 'read_only';
     }
 
@@ -369,6 +372,9 @@ function check_modules_access($user, $module_name, $action = 'write')
 {
     if (!isset($_SESSION['avail_modules'])) {
         $_SESSION['avail_modules'] = get_user_module_list($user);
+    }
+    if (!is_admin($user) && in_array($module_name, array('ACLRoles', 'ACLActions'), true)) {
+        return false;
     }
     if (isset($_SESSION['avail_modules'][$module_name])) {
         if ($action == 'write' && $_SESSION['avail_modules'][$module_name] == 'read_only') {
@@ -671,11 +677,16 @@ function get_return_value_for_link_fields($bean, $module, $link_name_to_value_fi
  */
 function new_handle_set_relationship($module_name, $module_id, $link_field_name, $related_ids)
 {
-    global $beanList, $beanFiles;
+    global $beanList, $beanFiles, $current_user;
 
     if (empty($beanList[$module_name])) {
         return false;
     } // if
+    if (!is_admin($current_user) && ACLController::isPrivilegeGrantingRelationship($module_name, $link_field_name)) {
+        $GLOBALS['log']->security('new_handle_set_relationship - blocked non-admin change to a privilege-granting relationship');
+
+        return false;
+    }
     $class_name = $beanList[$module_name];
     require_once($beanFiles[$class_name]);
     $mod = new $class_name();
@@ -728,6 +739,9 @@ function new_handle_set_entries($module_name, $name_value_lists, $select_fields 
                         $val = array_search($val, $app_list_strings[$vardef['options']], true);
                     }
                 }
+            }
+            if (is_protected_web_service_field($value['name'])) {
+                continue;
             }
             $seed->{$value['name']} = $val;
         }

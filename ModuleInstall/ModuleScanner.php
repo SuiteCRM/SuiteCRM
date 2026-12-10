@@ -181,7 +181,10 @@ class ModuleScanner
         'passthru',
         'chgrp',
         'chmod',
-        'chwown',
+        'chown',
+        'error_log',
+        'mail',
+        'putenv',
         'file_put_contents',
         'file',
         'fileatime',
@@ -249,9 +252,13 @@ class ModuleScanner
         'consume',
 
         // PHP internal - arrays
+        'array_all',
+        'array_any',
         'array_diff_uassoc',
         'array_diff_ukey',
         'array_filter',
+        'array_find',
+        'array_find_key',
         'array_intersect_uassoc',
         'array_intersect_ukey',
         'array_map',
@@ -381,6 +388,10 @@ class ModuleScanner
 
         // PHP internal - PCRE
         'preg_replace_callback',
+        'preg_replace_callback_array',
+
+        // Mbstring
+        'mb_ereg_replace_callback',
 
         // SQLite
         'sqlitecreateaggregate',
@@ -428,6 +439,11 @@ class ModuleScanner
     );
     private $methodsBlackList = array(
         'setlevel',
+        'invoke',
+        'invokeargs',
+        'newinstance',
+        'newinstanceargs',
+        'call',
         'put' => array('sugarautoloader'),
         'unlink' => array('sugarautoloader')
     );

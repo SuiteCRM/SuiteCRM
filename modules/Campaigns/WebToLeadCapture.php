@@ -45,6 +45,7 @@ use SuiteCRM\Utility\SuiteValidator;
 
 require_once('include/formbase.php');
 require_once('modules/Leads/LeadFormBase.php');
+require_once('modules/Campaigns/utils.php');
 
 
 
@@ -120,6 +121,32 @@ if (isset($_POST['campaign_id']) && !empty($_POST['campaign_id'])) {
         // Bug #52563 : Web to Lead form redirects to Sugar when duplicate detected
         // prevent duplicates check
         $_POST['dup_checked'] = true;
+        unset($_POST['inbound_email_id'], $_GET['inbound_email_id'], $_REQUEST['inbound_email_id']);
+
+        $allowedLeadCaptureFields = array(
+            'campaign_id',
+            'assigned_user_id',
+            'email_opt_out',
+            'invalid_email',
+            'webtolead_email1',
+            'webtolead_email2',
+            'webtolead_email_opt_out',
+            'webtolead_invalid_email',
+        );
+        $filteredFieldsFromLeadBean = filterFieldsFromBeans(array($lead));
+        foreach ($filteredFieldsFromLeadBean[0]->fields as $field) {
+            $allowedLeadCaptureFields[] = $field[1];
+        }
+
+        foreach (array_keys($lead->field_defs) as $fieldName) {
+            if (!in_array($fieldName, $allowedLeadCaptureFields, true)) {
+                if (isset($_POST[$prefix . $fieldName])) {
+                    LoggerManager::getLogger()->warn('Trying to set a non-valid field via WebToLead Form: ' . $fieldName);
+                }
+                unset($_POST[$prefix . $fieldName], $_REQUEST[$prefix . $fieldName]);
+            }
+        }
+        unset($_POST[$prefix . 'record'], $_REQUEST[$prefix . 'record']);
 
         // checkRequired needs a major overhaul before it works for web to lead forms.
         $lead = $leadForm->handleSave($prefix, false, false, false, $lead);
@@ -229,7 +256,7 @@ if (isset($_POST['campaign_id']) && !empty($_POST['campaign_id'])) {
             //   and use a javascript form submission if that is the case.
             if (headers_sent() || strlen($redirect_url) > 2083) {
                 echo '<html ' . get_language_header() . '><head><title>SugarCRM</title></head><body>';
-                echo '<form name="redirect" action="' .$_POST['redirect_url']. '" method="GET">';
+                echo '<form name="redirect" action="' . htmlspecialchars($_POST['redirect_url'], ENT_QUOTES, 'UTF-8') . '" method="GET">';
     
                 foreach ($_POST as $param => $value) {
                     if ($param != 'redirect_url' ||$param != 'submit') {
@@ -262,7 +289,7 @@ if (isset($_POST['campaign_id']) && !empty($_POST['campaign_id'])) {
 if (!empty($_POST['redirect']) && isWebToLeadAllowedRedirectHost($_POST['redirect'] ?? '')) {
     if (headers_sent()) {
         echo '<html ' . get_language_header() . '><head><title>SugarCRM</title></head><body>';
-        echo '<form name="redirect" action="' .$_POST['redirect']. '" method="GET">';
+        echo '<form name="redirect" action="' . htmlspecialchars($_POST['redirect'], ENT_QUOTES, 'UTF-8') . '" method="GET">';
         echo '</form><script language="javascript" type="text/javascript">document.redirect.submit();</script>';
         echo '</body></html>';
     } else {

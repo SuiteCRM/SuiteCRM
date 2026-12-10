@@ -97,6 +97,7 @@ $dictionary['User'] = array(
                 'editview' => false,
                 'quickcreate' => false,
             ),
+            'sensitive' => true,
             'api-visible' => false,
         ),
 
@@ -107,6 +108,7 @@ $dictionary['User'] = array(
             'required' => false,
             'massupdate' => false,
             'studio' => array('formula' => false),
+            'sensitive' => true,
             'api-visible' => false,
         ),
         /**
@@ -120,6 +122,7 @@ $dictionary['User'] = array(
             'reportable' => false,
             'importable' => 'false',
             'studio' => array('listview' => false, 'searchview' => false, 'related' => false),
+            'sensitive' => true,
             'api-visible' => false,
         ),
         /**
@@ -135,6 +138,7 @@ $dictionary['User'] = array(
             'massupdate' => false,
             'importable' => false,
             'studio' => array('listview' => false, 'searchview' => false, 'formula' => false),
+            'sensitive' => true,
             'api-visible' => false,
         ),
         'first_name' => array(

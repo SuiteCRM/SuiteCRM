@@ -380,6 +380,48 @@ class ACLController
         return $checkModules[$module];
     }
 
+    /**
+     * Returns true if linking records through this module and link field changes who holds access rights
+     *
+     * @param String $module
+     * @param String $linkField
+     * @return Bool
+     */
+    public static function isPrivilegeGrantingRelationship($module, $linkField)
+    {
+        if (in_array($module, array('ACLRoles', 'ACLActions'), true)) {
+            return true;
+        }
+
+        $bean = BeanFactory::newBean($module);
+        if (!$bean) {
+            return false;
+        }
+        $fieldDefs = $bean->getFieldDefinitions();
+        $relationship = $fieldDefs[$linkField]['relationship'] ?? null;
+
+        return in_array(
+            $relationship,
+            array('acl_roles_users', 'acl_roles_actions', 'securitygroups_users', 'securitygroups_acl_roles'),
+            true
+        );
+    }
+
+    /**
+     * Returns true if relating records of these two modules changes who holds access rights
+     *
+     * @param String $module1
+     * @param String $module2
+     * @return Bool
+     */
+    public static function isPrivilegeGrantingModulePair($module1, $module2)
+    {
+        $privilegeModules = array('Users', 'Employees', 'Groups', 'SecurityGroups', 'ACLRoles', 'ACLActions');
+
+        return in_array($module1, array('ACLRoles', 'ACLActions'), true)
+            || in_array($module2, array('ACLRoles', 'ACLActions'), true)
+            || ($module1 !== $module2 && in_array($module1, $privilegeModules, true) && in_array($module2, $privilegeModules, true));
+    }
 
     /**
      * Redirect the user to home.

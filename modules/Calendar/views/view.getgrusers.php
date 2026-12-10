@@ -50,6 +50,7 @@ class CalendarViewGetGRUsers extends SugarView
     
     public function display()
     {
+        global $current_user;
         $users_arr = array();
         require_once("modules/Users/User.php");
     
@@ -60,13 +61,20 @@ class CalendarViewGetGRUsers extends SugarView
         global $json;
         $json = getJSONobj();
         $json_config = new json_config();
-           
+        $visible_users = get_user_array(false, 'Active', '', false, '', ' AND portal_only=0 ', false);
+
         foreach ($user_ids as $u_id) {
             if (empty($u_id)) {
                 continue;
             }
+            if ($u_id !== $current_user->id && !array_key_exists($u_id, $visible_users)) {
+                continue;
+            }
             $bean = BeanFactory::newBean('Users');
             $bean->retrieve($u_id);
+            if (empty($bean->id)) {
+                continue;
+            }
             array_push($users_arr, $json_config->populateBean($bean));
         }
         

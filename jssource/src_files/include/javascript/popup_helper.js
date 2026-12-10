@@ -39,6 +39,22 @@
 
 
 /**
+ * Helper function used in send_backs to resolve request_data.call_back_function
+ * to a function on window.opener.
+ */
+function resolvePopupCallBackFunction(name) {
+  if (typeof name !== 'string' || !/^[$A-Za-z_][$A-Za-z0-9_.]*$/.test(name)) {
+    return undefined;
+  }
+  var target = window.opener;
+  var parts = name.split('.');
+  for (var i = 0; i < parts.length && target; i++) {
+    target = target[parts[i]];
+  }
+  return typeof target === 'function' ? target : undefined;
+}
+
+/**
  * Helper function used in send_backs to close the popup window if closePopup is true.
  */
 function closePopup() {
@@ -99,7 +115,7 @@ function send_back(module, id) {
   let form_name = request_data.form_name;
   let field_to_name_array = request_data.field_to_name_array;
 
-  SUGAR.util.globalEval("var call_back_function = window.opener." + request_data.call_back_function);
+  var call_back_function = resolvePopupCallBackFunction(request_data.call_back_function);
   let array_contents = Array();
 
   // constructs the array of values associated to the bean that the user clicked
@@ -197,7 +213,7 @@ function send_back_teams(module, form, field, error_message, request_data, form_
 
   closePopup();
 
-  SUGAR.util.globalEval("var call_back_function = window.opener." + request_data.call_back_function);
+  var call_back_function = resolvePopupCallBackFunction(request_data.call_back_function);
 
   let result_data = {
     "form_name": form_name,
@@ -249,7 +265,7 @@ function send_back_selected(module, form, field, error_message, request_data) {
 
   closePopup();
 
-  SUGAR.util.globalEval("var call_back_function = window.opener." + request_data.call_back_function);
+  var call_back_function = resolvePopupCallBackFunction(request_data.call_back_function);
   let result_data = {
     "form_name": form_name,
     "selection_list": selection_list_array,

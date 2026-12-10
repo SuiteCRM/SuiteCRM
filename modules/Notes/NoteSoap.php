@@ -85,6 +85,9 @@ class NoteSoap
             if (empty($focus->id)) {
                 return '-1';
             }
+            if (!$focus->ACLAccess('edit')) {
+                return '-1';
+            }
         } else {
             return '-1';
         }
@@ -122,6 +125,9 @@ class NoteSoap
         if (!empty($note['id'])) {
             $focus->retrieve($note['id']);
             if (empty($focus->id)) {
+                return '-1';
+            }
+            if (!$focus->ACLAccess('edit')) {
                 return '-1';
             }
         } else {

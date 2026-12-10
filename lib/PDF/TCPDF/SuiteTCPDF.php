@@ -92,8 +92,28 @@ class SuiteTCPDF extends TCPDF
     public function Image($file, $x = null, $y = null, $w = 0, $h = 0, $type = '', $link = '', $align = '', $resize = false, $dpi = 300, $palign = '', $ismask = false, $imgmask = false, $border = 0, $fitbox = false, $hidden = false, $fitonpage = false, $alt = false, $altimgs = array())
     {
 
-        if (validate_external_host($file) === false) {
-            return false;
+        if (preg_match('#^https?://#i', (string) $file)) {
+            // Fetch the remote image ourselves, with SSRF protection that
+            // covers redirects and pins the connection to the validated IP,
+            // then hand TCPDF a local file instead of letting it re-fetch
+            // the URL itself with no such protection.
+            $data = fetch_external_url_safely($file);
+            if ($data === null) {
+                return false;
+            }
+
+            $extension = pathinfo(parse_url($file, PHP_URL_PATH) ?? '', PATHINFO_EXTENSION);
+            $tmpFile = tempnam(sys_get_temp_dir(), 'suitetcpdf_img_');
+            if ($extension !== '') {
+                $tmpFileWithExt = $tmpFile . '.' . $extension;
+                rename($tmpFile, $tmpFileWithExt);
+                $tmpFile = $tmpFileWithExt;
+            }
+            file_put_contents($tmpFile, $data);
+            $result = parent::Image($tmpFile, $x, $y, $w, $h, $type, $link, $align, $resize, $dpi, $palign, $ismask, $imgmask, $border, $fitbox, $hidden, $fitonpage, $alt, $altimgs);
+            unlink($tmpFile);
+
+            return $result;
         }
 
         return parent::Image($file, $x, $y, $w, $h, $type, $link, $align, $resize, $dpi, $palign, $ismask, $imgmask, $border, $fitbox, $hidden, $fitonpage, $alt, $altimgs);

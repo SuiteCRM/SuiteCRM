@@ -20,6 +20,7 @@ class CalendarAccountValidationService
     {
         $this->errors = [];
 
+        $this->validateCalendarUserOwnership();
         $this->validatePersonalAccountLimit();
         $this->validateGroupAccountCreation();
         $this->validateDuplicateExternalCalendar();
@@ -35,6 +36,25 @@ class CalendarAccountValidationService
     public function getFirstError(): ?string
     {
         return !empty($this->errors) ? reset($this->errors) : null;
+    }
+
+    private function validateCalendarUserOwnership(): void
+    {
+        global $log;
+
+        if ($this->account->type !== 'personal') {
+            return;
+        }
+
+        if (is_admin($this->currentUser)) {
+            return;
+        }
+
+        $calendarUserId = (string)($this->account->calendar_user_id ?? '');
+        if ($calendarUserId !== '' && $calendarUserId !== (string)$this->currentUser->id) {
+            $log->security('[CalendarAccountValidationService][validateCalendarUserOwnership] Non-admin user attempted to assign a personal calendar account to another user');
+            $this->errors[] = translate('LBL_CALENDAR_USER_OWNERSHIP_REQUIRED', 'CalendarAccount');
+        }
     }
 
     private function validatePersonalAccountLimit(): void

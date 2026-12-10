@@ -86,6 +86,9 @@ $mail->ContentType = "text/html";
 
 $campaign_id = null;
 if (isset($_REQUEST['campaign_id']) && !empty($_REQUEST['campaign_id'])) {
+    if (!(new SuiteCRM\Utility\SuiteValidator())->isValidId($_REQUEST['campaign_id'])) {
+        throw new RuntimeException('Invalid campaign ID requested in Email Delivery');
+    }
     $campaign_id = $_REQUEST['campaign_id'];
 }
 
@@ -107,7 +110,7 @@ if ($test) {
     $select_query .= " AND pl.deleted = 0 AND plc.deleted = 0 AND em.deleted = 0";
     $select_query .= " AND em.send_date_time <= " . $db->now();
     $select_query .= " AND (em.in_queue ='0' OR em.in_queue IS NULL OR (em.in_queue ='1' AND em.in_queue_date <= " . $db->convert($db->quoted($timedate->fromString("-1 day")->asDb()), "datetime") . "))";
-    $select_query .= " AND em.campaign_id='{$campaign_id}'";
+    $select_query .= ' AND em.campaign_id=' . $db->quoted($campaign_id);
     $select_query .= " ORDER BY em.send_date_time ASC, em.user_id, em.list_id";
 } else {
     //this is not a test..
@@ -121,7 +124,7 @@ if ($test) {
     $select_query .= " AND (in_queue ='0' OR in_queue IS NULL OR ( in_queue ='1' AND in_queue_date <= " . $db->convert($db->quoted($timedate->fromString("-1 day")->asDb()), "datetime") . ")) " . ($confirmOptInEnabled ? ' OR related_confirm_opt_in = 1 ' : ' AND related_confirm_opt_in = 0');
 
     if (!empty($campaign_id)) {
-        $select_query .= " AND campaign_id='{$campaign_id}'";
+        $select_query .= ' AND campaign_id=' . $db->quoted($campaign_id);
     }
     $select_query .= " ORDER BY send_date_time ASC,user_id, list_id";
 }

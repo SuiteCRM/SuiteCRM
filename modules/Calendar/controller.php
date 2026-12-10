@@ -169,8 +169,27 @@ class CalendarController extends SugarController
 
     protected function action_getUser()
     {
-        $bean = BeanFactory::getBean("Users", $_REQUEST['record']);
+        global $current_user;
+
+        $recordId = isset($_REQUEST['record']) ? $_REQUEST['record'] : '';
+
+        if (empty($recordId) || !is_string($recordId) || ($recordId !== $current_user->id && !array_key_exists($recordId, get_user_array(false, 'Active', '', false, '', ' AND portal_only=0 ', false)))) {
+            $this->sendGetUserErrorResponse();
+        }
+
+        $bean = BeanFactory::getBean("Users", $recordId);
+
+        if (empty($bean->id)) {
+            $this->sendGetUserErrorResponse();
+        }
+
         echo json_encode(array("user_name" => $bean->user_name, "full_name" =>  $bean->full_name));
+        die();
+    }
+
+    private function sendGetUserErrorResponse()
+    {
+        echo json_encode(array("user_name" => null, "full_name" => null));
         die();
     }
     /**

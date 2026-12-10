@@ -147,6 +147,11 @@ class ImportController extends SugarController
             return;
         }
 
+        if (isset($fileName) && strncmp((string) $fileName, 'upload://', 9) !== 0) {
+            LoggerManager::getLogger()->security('Rejected importFile without upload:// prefix');
+            return;
+        }
+
         if (isset($fileName) && !hasValidFileName('import_refresh_mapping_file_name', str_replace('upload://', '', (string) $fileName))) {
             LoggerManager::getLogger()->fatal('Invalid importFile file name');
             return;

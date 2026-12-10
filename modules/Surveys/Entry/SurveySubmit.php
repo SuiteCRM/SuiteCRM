@@ -85,7 +85,11 @@ function processSurvey(Surveys $survey, $trackerId, $contactId, $request)
                 $qr->surveyquestionoptions_surveyquestionresponses->add($userResponse);
                 break;
             case "Multiselect":
-                foreach ($userResponse ?? [] as $selected) {
+                $optionIds = [];
+                foreach ($question->get_linked_beans('surveyquestions_surveyquestionoptions', 'SurveyQuestionOptions') as $option) {
+                    $optionIds[] = $option->id;
+                }
+                foreach (array_unique(array_intersect(array_filter((array) $userResponse, 'is_string'), $optionIds)) as $selected) {
                     $qr = BeanFactory::newBean('SurveyQuestionResponses');
                     $qr->surveyresponse_id = $response->id;
                     $qr->surveyquestion_id = $question->id;
@@ -95,7 +99,14 @@ function processSurvey(Surveys $survey, $trackerId, $contactId, $request)
                 }
                 break;
             case "Matrix":
-                foreach ($userResponse ?? [] as $key => $val) {
+                $optionIds = [];
+                foreach ($question->get_linked_beans('surveyquestions_surveyquestionoptions', 'SurveyQuestionOptions') as $option) {
+                    $optionIds[] = $option->id;
+                }
+                foreach ((array) $userResponse as $key => $val) {
+                    if (!in_array((string) $key, $optionIds, true)) {
+                        continue;
+                    }
                     $qo = BeanFactory::getBean('SurveyQuestionOptions', $key);
                     $qr = BeanFactory::newBean('SurveyQuestionResponses');
                     $qr->surveyresponse_id = $response->id;

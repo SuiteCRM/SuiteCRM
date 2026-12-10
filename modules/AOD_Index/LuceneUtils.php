@@ -148,7 +148,16 @@ function createOdtDocument($path)
     $coreProperties = array();
     $package = new ZipArchive();
     $package->open($path);
-    $contents = simplexml_load_string($package->getFromName("content.xml"));
+    $contentXml = $package->getFromName("content.xml");
+    if ($contentXml === false || preg_match('/<!DOCTYPE|<!ENTITY/i', $contentXml)) {
+        $package->close();
+        return false;
+    }
+    $contents = simplexml_load_string($contentXml);
+    if ($contents === false) {
+        $package->close();
+        return false;
+    }
     $paragraphs = $contents->xpath('//text:*');
     foreach ($paragraphs as $paragraph) {
         $documentBody[] = (string)$paragraph;

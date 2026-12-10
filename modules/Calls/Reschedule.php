@@ -35,9 +35,13 @@ if (isset($time_start) && strlen((string) $date) == 10) {
 }
 
 
+if (!ACLController::checkAccess('Calls', 'edit', true)) {
+    throw new RuntimeException('Not authorized');
+}
+
 $call->retrieve($id);
-if ($call->id === null) {
-    return;
+if ($call->id === null || !$call->ACLAccess('edit')) {
+    throw new RuntimeException('Not authorized');
 }
 $call->date_start = $date_start;//set new the start date
 $call->save();//save the new start date

@@ -47,6 +47,8 @@ class RemindersController extends SugarController
 {
     public function action_getInviteesPersonName()
     {
+        global $current_user;
+
         $personModules = array('Users', 'Contacts', 'Leads');
         $ret = array();
         $invitees = $_REQUEST['invitees'];
@@ -54,7 +56,14 @@ class RemindersController extends SugarController
             if (!empty($invitee['personModule']) && !empty($invitee['personModuleId']) && in_array($invitee['personModule'], $personModules)) {
                 if (empty($invitee['personName'])) {
                     $person = BeanFactory::getBean($invitee['personModule'], $invitee['personModuleId']);
-                    if (empty($person->name)) {
+                    if (empty($person->id) || empty($person->name)) {
+                        continue;
+                    }
+                    if ($invitee['personModule'] === 'Users') {
+                        if (!is_admin($current_user) && $person->id !== $current_user->id) {
+                            continue;
+                        }
+                    } elseif (!$person->ACLAccess('view')) {
                         continue;
                     }
                     $invitee['personName'] = $person->name;

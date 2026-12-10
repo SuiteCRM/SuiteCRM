@@ -460,6 +460,7 @@ EOQ;
         $focus = populateFromPost($prefix, $focus);
         if (!ACLController::checkAccess($focus->module_dir, 'edit', $focus->isOwner($current_user->id))) {
             ACLController::displayNoAccess(true);
+            sugar_cleanup(true);
         }
         $check_notify = false;
         if (isset($GLOBALS['check_notify'])) {

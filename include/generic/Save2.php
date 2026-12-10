@@ -123,6 +123,11 @@ if (isset($_REQUEST['return_type'])  && $_REQUEST['return_type'] == 'report') {
 
             $focus->retrieve($_REQUEST['record']);
 
+            if (!$focus->ACLAccess('Save') || (in_array($bean_name, array('User', 'Team'), true) && !is_admin($GLOBALS['current_user']))) {
+                $GLOBALS['log']->security('Save2: access denied for relationship save on module ' . $bean_name);
+                throw new RuntimeException('Access denied.');
+            }
+
             // If the user selected "All records" from the selection menu, we pull up the list
             // based on the query they used on that popup to relate them to the parent record
             if (!empty($_REQUEST['select_entire_list']) &&  $_REQUEST['select_entire_list'] != 'undefined' && isset($_REQUEST['current_query_by_page'])) {
@@ -199,6 +204,11 @@ if (isset($_REQUEST['return_type'])  && $_REQUEST['return_type'] == 'report') {
                     $relName = $_REQUEST['subpanel_field_name'];
 
                     if ($focus->load_relationship($relName)) {
+                        $relatedModule = $focus->$relName->getRelatedModuleName();
+                        if (!empty($relatedModule) && !ACLController::checkAccess($relatedModule, 'view', true)) {
+                            $GLOBALS['log']->security('Save2: access denied for related module ' . $relatedModule);
+                            throw new RuntimeException('Access denied.');
+                        }
                         $focus->$relName->add($_REQUEST['subpanel_id'], $add_values);
                         $focus->save();
                     }

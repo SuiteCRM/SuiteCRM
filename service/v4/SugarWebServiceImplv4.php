@@ -139,6 +139,10 @@ class SugarWebServiceImplv4 extends SugarWebServiceImplv3_1
         }
 
 
+        if ($success && $authController->isFactorAuthApiLoginBlocked()) {
+            $success = false;
+        }
+
         if ($success) {
             session_start();
             global $current_user;
@@ -316,6 +320,21 @@ class SugarWebServiceImplv4 extends SugarWebServiceImplv3_1
         } // else
         $list = $response['list'];
 
+        // Restrict non-admin callers to their own Users/UserPreferences record(s).
+        global $current_user;
+        if (in_array($module_name, array('Users', 'UserPreferences')) && !is_admin($current_user)) {
+            foreach ($list as $value) {
+                $ownerId = ($module_name == 'Users') ? $value->id : $value->assigned_user_id;
+                if ($ownerId !== $current_user->id) {
+                    $GLOBALS['log']->security('SugarWebServiceImpl->get_entry_list - blocked cross-user row-level access on ' . $module_name);
+                    $error->set_error('no_access');
+                    self::$helperObject->setFaultObject($error);
+                    $GLOBALS['log']->error('End: SugarWebServiceImpl->get_entry_list - FAILED on row-level access');
+                    return;
+                } // if
+            } // foreach
+        } // if
+
         $output_list = array();
         $linkoutput_list = array();
 
@@ -488,16 +507,12 @@ class SugarWebServiceImplv4 extends SugarWebServiceImplv3_1
                 require_once $beanFiles[$beanName] ;
                 $seed = new $beanName();
                 require_once 'include/SearchForm/SearchForm2.php' ;
-                if ($beanName == "User"
-                    || $beanName == "ProjectTask"
-                    ) {
-                    if (!self::$helperObject->check_modules_access($current_user, $seed->module_dir, 'read')) {
-                        continue;
-                    } // if
-                    if (!$seed->ACLAccess('ListView')) {
-                        continue;
-                    } // if
-                }
+                if (!self::$helperObject->check_modules_access($current_user, $seed->module_dir, 'read')) {
+                    continue;
+                } // if
+                if (!$seed->ACLAccess('ListView')) {
+                    continue;
+                } // if
 
                 if ($beanName != "User"
                     && $beanName != "ProjectTask"
@@ -699,6 +714,13 @@ class SugarWebServiceImplv4 extends SugarWebServiceImplv3_1
             $GLOBALS['log']->info('End: SugarWebServiceImpl->job_queue_next denied.');
             return;
         }
+        global $current_user;
+        if (!is_admin($current_user)) {
+            $error->set_error('no_access');
+            self::$helperObject->setFaultObject($error);
+            $GLOBALS['log']->info('End: SugarWebServiceImpl->job_queue_next denied.');
+            return;
+        }
         require_once 'include/SugarQueue/SugarJobQueue.php';
         $queue = new SugarJobQueue();
         $job = $queue->nextJob($clientid);
@@ -724,6 +746,13 @@ class SugarWebServiceImplv4 extends SugarWebServiceImplv3_1
             $GLOBALS['log']->info('End: SugarWebServiceImpl->job_queue_cycle denied.');
             return;
         }
+        global $current_user;
+        if (!is_admin($current_user)) {
+            $error->set_error('no_access');
+            self::$helperObject->setFaultObject($error);
+            $GLOBALS['log']->info('End: SugarWebServiceImpl->job_queue_cycle denied.');
+            return;
+        }
         require_once 'include/SugarQueue/SugarJobQueue.php';
         $queue = new SugarJobQueue();
         $queue->cleanup();
@@ -743,6 +772,13 @@ class SugarWebServiceImplv4 extends SugarWebServiceImplv3_1
         $GLOBALS['log']->info('Begin: SugarWebServiceImpl->job_queue_run');
         $error = new SoapError();
         if (! self::$helperObject->checkSessionAndModuleAccess($session, 'invalid_session', '', 'read', 'no_access', $error)) {
+            $GLOBALS['log']->info('End: SugarWebServiceImpl->job_queue_run denied.');
+            return;
+        }
+        global $current_user;
+        if (!is_admin($current_user)) {
+            $error->set_error('no_access');
+            self::$helperObject->setFaultObject($error);
             $GLOBALS['log']->info('End: SugarWebServiceImpl->job_queue_run denied.');
             return;
         }

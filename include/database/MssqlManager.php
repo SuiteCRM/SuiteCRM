@@ -978,7 +978,7 @@ class MssqlManager extends DBManager
      */
     public function quoteIdentifier($string)
     {
-        return '[' . $string . ']';
+        return '[' . str_replace(']', ']]', (string) $string) . ']';
     }
 
     /**

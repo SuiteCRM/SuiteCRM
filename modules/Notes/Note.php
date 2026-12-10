@@ -154,14 +154,15 @@ class Note extends File
 
     public function deleteAttachment($isduplicate = "false")
     {
-        $removeFile = null;
-
-        if ($this->ACLAccess('edit')) {
-            if ($isduplicate == "true") {
-                return true;
-            }
-            $removeFile = "upload://{$this->id}";
+        if ($isduplicate == "true") {
+            return true;
         }
+
+        if (!$this->ACLAccess('edit')) {
+            return false;
+        }
+
+        $removeFile = "upload://{$this->id}";
 
         if (file_exists($removeFile)) {
             if (!unlink($removeFile)) {

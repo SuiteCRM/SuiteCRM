@@ -99,13 +99,7 @@ if (isset($_REQUEST['run']) && ($_REQUEST['run'] != "")) {
 
     if ($run === 'upload') {
         $perform = false;
-        if (isset($_REQUEST['release_id']) && $_REQUEST['release_id'] != "") {
-            require_once('ModuleInstall/PackageManager.php');
-            $pm = new PackageManager();
-            $tempFile = $pm->download('', '', $_REQUEST['release_id']);
-            $perform = true;
-            $base_filename = urldecode($tempFile);
-        } elseif (!empty($_REQUEST['load_module_from_dir'])) {
+        if (!empty($_REQUEST['load_module_from_dir'])) {
             $moduleDir = $_REQUEST['load_module_from_dir'] ?? '';
             if (stripos((string) $moduleDir, 'phar://') !== false) {
                 LoggerManager::getLogger()->fatal("UpgradeWizard - invalid load_module_from_dir: " . $moduleDir);

@@ -77,18 +77,14 @@ if (!defined('sugarEntry')) {
       */
      public function serve()
      {
-         if (empty($_REQUEST['method']) || !method_exists($this->implementation, $_REQUEST['method'])) {
-             if (empty($_REQUEST['method'])) {
-                 echo '<pre>';
-                 $reflect = new ReflectionClass(get_class($this->implementation));
-                 $restWSDL = (string)$reflect;
-                 $restWSDL = preg_replace('/@@.*/', "", $restWSDL);
-                 echo $restWSDL;
-             } else {
-                 $er = new SoapError();
-                 $er->set_error('invalid_call');
-                 $this->fault($er);
-             }
+         if (empty($_REQUEST['method'])) {
+             return 'SuiteCRM REST API: no method given.';
+         }
+
+         if (!method_exists($this->implementation, $_REQUEST['method'])) {
+             $er = new SoapError();
+             $er->set_error('invalid_call');
+             $this->fault($er);
          } else {
              $method = $_REQUEST['method'];
              return  $this->implementation->$method();

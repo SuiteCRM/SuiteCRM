@@ -394,7 +394,7 @@ function getModuleField(
             $vardef['type'] = 'datetimecombo';
         }
         if ($vardef['type'] == 'datetimecombo') {
-            $displayParams['originalFieldName'] = $aow_field;
+            $displayParams['originalFieldName'] = preg_replace('/[^A-Za-z0-9_\[\]\-]/', '', (string) $aow_field);
             // Replace the square brackets by a deliberately complex alias to avoid JS conflicts
             $displayParams['idName'] = createBracketVariableAlias($aow_field);
         }
@@ -690,9 +690,7 @@ function getModuleField(
  */
 function createBracketVariableAlias($variable)
 {
-    $replaceRightBracket = str_replace(']', '', $variable);
-    $replaceLeftBracket =  str_replace('[', '', $replaceRightBracket);
-    return $replaceLeftBracket;
+    return preg_replace('/[^A-Za-z0-9_]/', '', (string) $variable);
 }
 
 /**
@@ -722,7 +720,7 @@ function getDateField($module, $aow_field, $view, $value = null, $field_option =
 
     $valueZero = $value[0] ?? '';
     $valueOne = $value[1] ?? '';
-    $valueTwo = $value[2] ?? '';
+    $valueTwo = htmlspecialchars((string) ($value[2] ?? ''), ENT_QUOTES, 'UTF-8');
     $valueThree = $value[3] ?? '';
 
     if ($view == 'EditView') {

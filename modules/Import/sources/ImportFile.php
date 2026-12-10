@@ -116,15 +116,18 @@ class ImportFile extends ImportDataSource
      */
     public function __construct($filename, $delimiter  = ',', $enclosure  = '', $deleteFile = true, $checkUploadPath = true)
     {
+        if ($checkUploadPath) {
+            $resolvedPath = UploadStream::path($filename);
+            if ($resolvedPath == null) {
+                $GLOBALS['log']->fatal("ImportFile detected attempt to access to the following file not within the sugar upload dir: $filename");
+                return null;
+            }
+            $filename = $resolvedPath;
+        }
+
         if (!is_file($filename) || !is_readable($filename)) {
             return false;
         }
-
-        if ($checkUploadPath && UploadStream::path($filename) == null) {
-            $GLOBALS['log']->fatal("ImportFile detected attempt to access to the following file not within the sugar upload dir: $filename");
-            return null;
-        }
-
 
         $this->_fp         = sugar_fopen($filename, 'rb'); // Ensure compatibility Windows/Linux
         $this->_sourcename   = $filename;

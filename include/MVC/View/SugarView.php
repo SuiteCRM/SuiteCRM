@@ -551,7 +551,7 @@ class SugarView
         }
         $ss->assign("GCLS", $gcls);
 
-        $ss->assign("SEARCH", isset($_REQUEST['query_string']) ? $_REQUEST['query_string'] : '');
+        $ss->assign("SEARCH", isset($_REQUEST['query_string']) ? htmlspecialchars($_REQUEST['query_string'], ENT_QUOTES, 'UTF-8') : '');
 
         if ($this->action == "EditView" || $this->action == "Login") {
             $ss->assign("ONLOAD", 'onload="set_focus()"');

@@ -731,7 +731,7 @@ class SugarController
      */
     protected function post_delete()
     {
-        if (empty($_REQUEST['return_url'])) {
+        if (empty($_REQUEST['return_url']) || !is_string($_REQUEST['return_url']) || !isSafeReturnUrl($_REQUEST['return_url'])) {
             $return_module = isset($_REQUEST['return_module']) ?
                 $_REQUEST['return_module'] :
                 $GLOBALS['sugar_config']['default_module'];
@@ -860,9 +860,15 @@ class SugarController
             $requestedMethod = $_REQUEST['method'];
             $dashletDefs = $GLOBALS['current_user']->getPreference('dashlets', 'Home'); // load user's dashlets config
             if (!empty($dashletDefs[$id])) {
-                require_once($dashletDefs[$id]['fileLocation']);
+                $dashletMeta = $this->resolveRegisteredDashlet($dashletDefs[$id]);
+                if ($dashletMeta === null) {
+                    LoggerManager::getLogger()->security('Rejected unregistered dashlet definition');
+                    echo 'no method';
+                    return;
+                }
+                require_once($dashletMeta['file']);
 
-                $dashlet = new $dashletDefs[$id]['className'](
+                $dashlet = new $dashletMeta['class'](
                     $id,
                     (isset($dashletDefs[$id]['options']) ? $dashletDefs[$id]['options'] : array())
                 );
@@ -877,6 +883,17 @@ class SugarController
     }
 
     /**
+     * @param array|null $dashletDef
+     * @return array{file: string, class: string}|null
+     */
+    protected function resolveRegisteredDashlet($dashletDef)
+    {
+        require_once('include/MySugar/MySugar.php');
+
+        return MySugar::resolveRegisteredDashlet($dashletDef);
+    }
+
+    /**
      * this method is used within a Dashlet when the options configuration is posted
      */
     protected function action_configuredashlet()
@@ -886,9 +903,14 @@ class SugarController
         if (!empty($_REQUEST['id'])) {
             $id = $_REQUEST['id'];
             $dashletDefs = $current_user->getPreference('dashlets', $_REQUEST['module']); // load user's dashlets config
-            require_once($dashletDefs[$id]['fileLocation']);
+            $dashletMeta = $this->resolveRegisteredDashlet($dashletDefs[$id] ?? null);
+            if ($dashletMeta === null) {
+                LoggerManager::getLogger()->security('Rejected unregistered dashlet definition');
+                return '0';
+            }
+            require_once($dashletMeta['file']);
 
-            $dashlet = new $dashletDefs[$id]['className'](
+            $dashlet = new $dashletMeta['class'](
                 $id,
                 (isset($dashletDefs[$id]['options']) ? $dashletDefs[$id]['options'] : array())
             );
@@ -1113,6 +1135,36 @@ class SugarController
 
 
     /**
+     * @return bool false when the request carries a referer from a host other than this one
+     */
+    protected function isRefererTrusted()
+    {
+        global $sugar_config;
+
+        if (empty($_SERVER['HTTP_REFERER'])) {
+            return true;
+        }
+
+        $refererHost = parse_url($_SERVER['HTTP_REFERER'], PHP_URL_HOST);
+        if (empty($refererHost)) {
+            return false;
+        }
+
+        $trustedHosts = array('127.0.0.1', 'localhost');
+        if (!empty($_SERVER['SERVER_NAME'])) {
+            $trustedHosts[] = $_SERVER['SERVER_NAME'];
+        }
+        if (!empty($_SERVER['SERVER_ADDR'])) {
+            $trustedHosts[] = $_SERVER['SERVER_ADDR'];
+        }
+        if (!empty($sugar_config['http_referer']['list'])) {
+            $trustedHosts = array_merge($trustedHosts, $sugar_config['http_referer']['list']);
+        }
+
+        return in_array($refererHost, $trustedHosts, true);
+    }
+
+    /**
      * action: Send Confirm Opt In Email to Contact/Lead/Account/Prospect
      *
      * @global array $app_strings using for user messages about error/success status of action
@@ -1124,6 +1176,9 @@ class SugarController
         if (!($this->bean instanceof Company || $this->bean instanceof Person)) {
             $msg = $app_strings['LBL_CONFIRM_OPT_IN_ONLY_FOR_PERSON'];
             SugarApplication::appendErrorMessage($msg);
+        } elseif (!$this->bean->ACLAccess('edit') || !$this->isRefererTrusted()) {
+            $this->no_access();
+            return;
         } else {
             $configurator = new Configurator();
             $confirmOptInEnabled = $configurator->isConfirmOptInEnabled();

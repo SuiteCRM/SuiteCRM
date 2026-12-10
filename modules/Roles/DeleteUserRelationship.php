@@ -48,6 +48,12 @@ if (!defined('sugarEntry') || !sugarEntry) {
 
 
 
+global $current_user;
+
+if (!is_admin($current_user)) {
+    throw new RuntimeException('Unauthorized access to administration.');
+}
+
 $focus = BeanFactory::newBean('Roles');
 
 $focus->retrieve($_REQUEST['record']);

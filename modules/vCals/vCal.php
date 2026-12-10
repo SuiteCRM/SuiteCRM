@@ -272,7 +272,17 @@
                 -strlen($end) // exclude last EOL and TAB chars
             );
 
-            return $firstchars . $remainingchars;
+            $folded = $firstchars . $remainingchars;
+
+            $physicalLines = explode($end, $folded);
+            foreach ($physicalLines as $idx => $line) {
+                if ($idx > 0 && preg_match('/^[A-Za-z0-9_.\-]+=/', $line)) {
+                    $eqPos = strpos($line, '=');
+                    $physicalLines[$idx] = substr($line, 0, $eqPos) . $end . substr($line, $eqPos);
+                }
+            }
+
+            return implode($end, $physicalLines);
         }
 
         /**

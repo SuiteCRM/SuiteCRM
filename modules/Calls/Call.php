@@ -576,19 +576,33 @@ class Call extends SugarBean
             return $notify_mail;
         }
 
-        $path = SugarConfig::getInstance()->get('upload_dir', 'upload/') . $this->id;
+        $uploadDir = rtrim(SugarConfig::getInstance()->get('upload_dir', 'upload/'), '/');
+        $path = tempnam($uploadDir, 'ics_');
+        if ($path === false) {
+            LoggerManager::getLogger()->warn('create_notification_email: unable to create temporary ICS file in ' . $uploadDir);
+            return $notify_mail;
+        }
+        $realUploadDir = realpath($uploadDir);
+        $realPath = realpath($path);
+        if ($realUploadDir === false || $realPath === false
+            || !($realPath === $realUploadDir || strpos($realPath, $realUploadDir . DIRECTORY_SEPARATOR) === 0)) {
+            @unlink($path);
+            LoggerManager::getLogger()->fatal('create_notification_email: temporary ICS path resolved outside upload_dir');
+            return $notify_mail;
+        }
 
         require_once("modules/vCals/vCal.php");
         $content = vCal::get_ical_event($this, $GLOBALS['current_user'], $notify_user);
 
-        if (is_dir($path)) {
-            LoggerManager::getLogger()->warn('file_put_contents(' . $path . '): failed to open stream: Is a directory ');
-        } else {
-            if (file_put_contents($path, $content)) {
-                $notify_mail->Ical = $content;
-                $notify_mail->AddAttachment($path, 'call.ics', 'base64', 'text/calendar');
-            }
+        if (file_put_contents($path, $content) !== false) {
+            $notify_mail->Ical = $content;
+            $notify_mail->AddAttachment($path, 'call.ics', 'base64', 'text/calendar');
         }
+        register_shutdown_function(static function () use ($path) {
+            if (is_file($path)) {
+                @unlink($path);
+            }
+        });
         return $notify_mail;
     }
 
@@ -609,14 +623,20 @@ class Call extends SugarBean
         $xOffset = $timedate->asUser($calldate, $notifyUser).' '.$timedate->userTimezoneSuffix($calldate, $notifyUser);
 
         if (strtolower(get_class($call->current_notify_user)) == 'contact') {
+            $acceptTokenType = 'contact';
             $xtpl->assign("ACCEPT_URL", $sugar_config['site_url'].
                   '/index.php?entryPoint=acceptDecline&module=Calls&contact_id='.$call->current_notify_user->id.'&record='.$call->id);
         } elseif (strtolower(get_class($call->current_notify_user)) == 'lead') {
+            $acceptTokenType = 'lead';
             $xtpl->assign("ACCEPT_URL", $sugar_config['site_url'].
                   '/index.php?entryPoint=acceptDecline&module=Calls&lead_id='.$call->current_notify_user->id.'&record='.$call->id);
         } else {
+            $acceptTokenType = 'user';
             $xtpl->assign("ACCEPT_URL", $sugar_config['site_url'].
                   '/index.php?entryPoint=acceptDecline&module=Calls&user_id='.$call->current_notify_user->id.'&record='.$call->id);
+        }
+        foreach (array('accept', 'tentative', 'decline') as $acceptStatus) {
+            $xtpl->assign('ACCEPT_TOKEN_' . strtoupper($acceptStatus), get_accept_decline_token('Calls', $call->id, $acceptTokenType, $call->current_notify_user->id, $acceptStatus));
         }
 
         $xtpl->assign("CALL_TO", $call->current_notify_user->new_assigned_user_name);
@@ -691,6 +711,10 @@ class Call extends SugarBean
 
     public function set_accept_status(&$user, $status)
     {
+        global $app_list_strings;
+        if (!isset($app_list_strings['dom_meeting_accept_status'][$status])) {
+            throw new RuntimeException('Invalid accept status');
+        }
         if ($user->object_name == 'User') {
             $relate_values = array('user_id'=>$user->id,'call_id'=>$this->id);
             $data_values = array('accept_status'=>$status);

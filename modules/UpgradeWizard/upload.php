@@ -64,56 +64,36 @@ switch ($run) {
         $perform = false;
         $tempFile = '';
 
-        if (isset($_REQUEST['release_id']) && $_REQUEST['release_id'] != "") {
-            require_once('ModuleInstall/PackageManager/PackageManager.php');
-            $pm = new PackageManager();
-            $tempFile = '';
-            $perform = false;
-            if (!empty($_SESSION['ML_PATCHES'])) {
-                $release_map = $_SESSION['ML_PATCHES'][$_REQUEST['release_id']];
-                if (!empty($release_map)) {
-                    $tempFile = $pm->download($release_map['category_id'], $release_map['package_id'], $_REQUEST['release_id']);
-                    $perform = true;
-                    if ($release_map['type'] != 'patch') {
-                        $pm->performSetup($tempFile, $release_map['type'], false);
-                        header('Location: index.php?module=Administration&action=UpgradeWizard&view=module');
-                    }
-                }
+        $upload = new UploadFile('upgrade_zip');
+        /* Bug 51722 - Cannot Upload Upgrade File if System Settings Are Not Sufficient, Just Make sure that we can
+        upload no matter what, set the default to 60M */
+        global $sugar_config;
+        $upload_maxsize_backup = $sugar_config['upload_maxsize'];
+        $sugar_config['upload_maxsize'] = 60000000;
+        /* End Bug 51722 */
+        if (!$upload->confirm_upload()) {
+            logThis('ERROR: no file uploaded!');
+            echo $mod_strings['ERR_UW_NO_FILE_UPLOADED'];
+            $error = $upload->get_upload_error();
+            // add PHP error if isset
+            if ($error) {
+                $out = "<b><span class='error'>{$mod_strings['ERR_UW_PHP_FILE_ERRORS'][$error]}</span></b><br />";
             }
-
-            $base_filename = urldecode($tempFile);
         } else {
-            $upload = new UploadFile('upgrade_zip');
-            /* Bug 51722 - Cannot Upload Upgrade File if System Settings Are Not Sufficient, Just Make sure that we can
-            upload no matter what, set the default to 60M */
-            global $sugar_config;
-            $upload_maxsize_backup = $sugar_config['upload_maxsize'];
-            $sugar_config['upload_maxsize'] = 60000000;
-            /* End Bug 51722 */
-            if (!$upload->confirm_upload()) {
-                logThis('ERROR: no file uploaded!');
-                echo $mod_strings['ERR_UW_NO_FILE_UPLOADED'];
-                $error = $upload->get_upload_error();
-                // add PHP error if isset
-                if ($error) {
-                    $out = "<b><span class='error'>{$mod_strings['ERR_UW_PHP_FILE_ERRORS'][$error]}</span></b><br />";
-                }
+            $tempFile = "upload://".$upload->get_stored_file_name();
+            if (!$upload->final_move($tempFile)) {
+                logThis('ERROR: could not move temporary file to final destination!');
+                unlinkUWTempFiles();
+                $out = "<b><span class='error'>{$mod_strings['ERR_UW_NOT_VALID_UPLOAD']}</span></b><br />";
             } else {
-                $tempFile = "upload://".$upload->get_stored_file_name();
-                if (!$upload->final_move($tempFile)) {
-                    logThis('ERROR: could not move temporary file to final destination!');
-                    unlinkUWTempFiles();
-                    $out = "<b><span class='error'>{$mod_strings['ERR_UW_NOT_VALID_UPLOAD']}</span></b><br />";
-                } else {
-                    logThis('File uploaded to '.$tempFile);
-                    $base_filename = urldecode(basename($tempFile));
-                    $perform = true;
-                }
+                logThis('File uploaded to '.$tempFile);
+                $base_filename = urldecode(basename($tempFile));
+                $perform = true;
             }
-            /* Bug 51722 - Restore the upload size in the config */
-            $sugar_config['upload_maxsize'] = $upload_maxsize_backup;
-            /* End Bug 51722 */
         }
+        /* Bug 51722 - Restore the upload size in the config */
+        $sugar_config['upload_maxsize'] = $upload_maxsize_backup;
+        /* End Bug 51722 */
         if ($perform) {
             $manifest_file = extractManifest($tempFile);
 

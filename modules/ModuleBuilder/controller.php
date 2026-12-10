@@ -92,7 +92,7 @@ class ModuleBuilderController extends SugarController
         global $current_user;
         $access = $current_user->getDeveloperModules();
         if ($current_user->isAdmin() || ($current_user->isDeveloperForAnyModule() && !isset($_REQUEST['view_module']) && (isset($_REQUEST['action']) && $_REQUEST['action'] != 'package'))||
-          (isset($_REQUEST['view_module']) && (in_array($_REQUEST['view_module'], $access)|| empty($_REQUEST['view_module']))) ||
+          (isset($_REQUEST['view_module']) && !empty($_REQUEST['view_module']) && in_array($_REQUEST['view_module'], $access)) ||
                (isset($_REQUEST['type']) && (($_REQUEST['type']=='dropdowns' && $current_user->isDeveloperForAnyModule())||
           ($_REQUEST['type']=='studio' && displayStudioForCurrentUser() == true)))) {
             $this->hasAccess = true;
@@ -170,6 +170,10 @@ class ModuleBuilderController extends SugarController
         $mb = new ModuleBuilder() ;
         $load = (! empty($_REQUEST [ 'original_name' ])) ? $_REQUEST [ 'original_name' ] : $_REQUEST [ 'name' ] ;
         if (! empty($load)) {
+            if (!validate_safe_path((string) $load) || (!empty($_REQUEST['name']) && !validate_safe_path((string) $_REQUEST['name']))) {
+                $GLOBALS['log']->security('Attempt to use invalid ModuleBuilder package name: ' . $load);
+                throw new InvalidArgumentException('Invalid package name');
+            }
             $mb->getPackage($load) ;
 
             if (! empty($_REQUEST [ 'duplicate' ])) {
@@ -196,6 +200,10 @@ class ModuleBuilderController extends SugarController
         $mb = new ModuleBuilder() ;
         $load = $_REQUEST [ 'name' ] ;
         if (! empty($load)) {
+            if (!validate_safe_path((string) $load)) {
+                $GLOBALS['log']->security('Attempt to use invalid ModuleBuilder package name: ' . $load);
+                throw new InvalidArgumentException('Invalid package name');
+            }
             $mb->getPackage($load) ;
             $mb->packages [ $load ]->build() ;
         }
@@ -282,6 +290,10 @@ class ModuleBuilderController extends SugarController
 
     public function action_DeletePackage()
     {
+        if (!validate_safe_path((string) ($_REQUEST['package'] ?? ''))) {
+            $GLOBALS['log']->security('Attempt to use invalid ModuleBuilder package name: ' . ($_REQUEST['package'] ?? ''));
+            throw new InvalidArgumentException('Invalid package name');
+        }
         $mb = new ModuleBuilder() ;
         $mb->getPackage($_REQUEST [ 'package' ]) ;
         $mb->packages [ $_REQUEST [ 'package' ] ]->delete() ;
@@ -324,6 +336,10 @@ class ModuleBuilderController extends SugarController
 
     public function action_DeleteModule()
     {
+        if (!validate_safe_path((string) ($_REQUEST['package'] ?? '')) || !isAllowedModuleName((string) ($_REQUEST['view_module'] ?? ''))) {
+            $GLOBALS['log']->security('Attempt to use invalid ModuleBuilder package/module name.');
+            throw new InvalidArgumentException('Invalid package or module name');
+        }
         $mb = new ModuleBuilder() ;
         $module = & $mb->getPackageModule($_REQUEST [ 'package' ], $_REQUEST [ 'view_module' ]) ;
         $module->delete() ;
@@ -333,6 +349,12 @@ class ModuleBuilderController extends SugarController
     public function action_saveLabels()
     {
         require_once 'modules/ModuleBuilder/parsers/parser.label.php' ;
+        if (!isAllowedModuleName((string) ($_REQUEST['view_module'] ?? ''))
+            || (!empty($_REQUEST['view_package']) && !validate_safe_path((string) $_REQUEST['view_package']))
+            || !validate_safe_path((string) ($_REQUEST['selected_lang'] ?? ''))) {
+            $GLOBALS['log']->security('Attempt to use invalid module/package name or language code in saveLabels.');
+            throw new InvalidArgumentException('Invalid module name, package name, or language code');
+        }
         $parser = new ParserLabel($_REQUEST['view_module'], isset($_REQUEST [ 'view_package' ]) ? $_REQUEST [ 'view_package' ] : null) ;
         $parser->handleSave($_REQUEST, $_REQUEST [ 'selected_lang' ]) ;
         if (isset($_REQUEST [ 'view_package' ])) { //MODULE BUILDER
@@ -518,6 +540,10 @@ class ModuleBuilderController extends SugarController
     public function action_SaveRelationshipLabel()
     {
         $selected_lang = (!empty($_REQUEST['relationship_lang'])?$_REQUEST['relationship_lang']:$_SESSION['authenticated_user_language']);
+        if (!isAllowedModuleName((string) ($_REQUEST['view_module'] ?? '')) || !validate_safe_path((string) $selected_lang)) {
+            $GLOBALS['log']->security('Attempt to use invalid module name or language code in SaveRelationshipLabel.');
+            throw new InvalidArgumentException('Invalid module name or language code');
+        }
         if (empty($_REQUEST [ 'view_package' ])) {
             require_once 'modules/ModuleBuilder/parsers/relationships/DeployedRelationships.php' ;
             $relationships = new DeployedRelationships($_REQUEST [ 'view_module' ]) ;
@@ -687,9 +713,15 @@ class ModuleBuilderController extends SugarController
         if (!empty($_REQUEST['subpanel'])) {
             $modules = $_REQUEST['subpanel'];
         }
-        $parser = new ParserLabel($modules, isset($_REQUEST [ 'view_package' ]) ? $_REQUEST [ 'view_package' ] : null) ;
         // if no language provided, then use the user's current language which is most likely what they intended
         $language = (isset($_REQUEST [ 'selected_lang' ])) ? $_REQUEST [ 'selected_lang' ] : $GLOBALS['current_language'] ;
+        if (!isAllowedModuleName((string) $modules)
+            || (!empty($_REQUEST['view_package']) && !validate_safe_path((string) $_REQUEST['view_package']))
+            || !validate_safe_path((string) $language)) {
+            $GLOBALS['log']->security('Attempt to use invalid module/package name or language code in saveProperty.');
+            throw new InvalidArgumentException('Invalid module name, package name, or language code');
+        }
+        $parser = new ParserLabel($modules, isset($_REQUEST [ 'view_package' ]) ? $_REQUEST [ 'view_package' ] : null) ;
         $parser->handleSave($_REQUEST, $language) ;
         $json = getJSONobj();
         echo $json->encode(array("east" => array("action" => "deactivate")));

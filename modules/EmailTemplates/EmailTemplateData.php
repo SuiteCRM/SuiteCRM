@@ -3,11 +3,12 @@ if (!defined('sugarEntry') || !sugarEntry) {
     die('Not A Valid Entry Point');
 }
 
-function handleAttachmentForRemove()
+function handleAttachmentForRemove($templateId)
 {
-    if (!empty($_REQUEST['attachmentsRemove'])) {
-        foreach ($_REQUEST['attachmentsRemove'] as $attachmentIdForRemove) {
-            if ($bean = BeanFactory::getBean('Notes', $attachmentIdForRemove)) {
+    if (!empty($_REQUEST['attachmentsRemove']) && !empty($templateId)) {
+        foreach ((array) $_REQUEST['attachmentsRemove'] as $attachmentIdForRemove) {
+            $bean = BeanFactory::getBean('Notes', $attachmentIdForRemove);
+            if ($bean && !empty($bean->id) && $bean->parent_id === $templateId && $bean->ACLAccess('delete')) {
                 $bean->mark_deleted($bean->id);
             }
         }
@@ -36,6 +37,10 @@ if (preg_match('/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/
 
         case 'update':
             $bean = BeanFactory::getBean('EmailTemplates', $emailTemplateId);
+            if (!$bean->ACLAccess('Save')) {
+                ACLController::displayNoAccess(true);
+                sugar_cleanup(true);
+            }
             foreach ($bean as $key => $value) {
                 if (in_array($key, $fields)) {
                     $bean->$key = $_POST[$key];
@@ -50,7 +55,7 @@ if (preg_match('/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/
             //$bean = $formBase->handleAttachmentsProcessImages($bean, false, true);
             $data['id'] = $bean->id;
             $data['name'] = $bean->name;
-            handleAttachmentForRemove();
+            handleAttachmentForRemove($bean->id);
 
             // update marketing->template_id if we have a selected marketing..
             if (!empty($_REQUEST['campaignId']) && !empty($_SESSION['campaignWizard'][$_REQUEST['campaignId']]['defaultSelectedMarketingId'])) {
@@ -74,6 +79,10 @@ if (preg_match('/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/
         case 'createCopy':
             $bean = BeanFactory::getBean('EmailTemplates', $emailTemplateId);
             $newBean = BeanFactory::newBean('EmailTemplates');
+            if (!$bean || !$bean->ACLAccess('View') || !$newBean->ACLAccess('Save')) {
+                ACLController::displayNoAccess(true);
+                sugar_cleanup(true);
+            }
             $fieldsForCopy = array('type', 'description');
             foreach ($bean as $key => $value) {
                 if (in_array($key, $fields)) {
@@ -97,6 +106,10 @@ if (preg_match('/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/
         case 'uploadAttachments':
             $formBase = new EmailTemplateFormBase();
             $focus = BeanFactory::getBean('EmailTemplates', $_REQUEST['attach_to_template_id']);
+            if (!$focus->ACLAccess('Save')) {
+                ACLController::displayNoAccess(true);
+                sugar_cleanup(true);
+            }
             //$data = $formBase->handleAttachments($focus, false, null);
             $data = $formBase->handleAttachmentsProcessImages($focus, false, true, 'download', true);
             $redirectUrl = 'index.php?module=Campaigns&action=WizardMarketing&campaign_id=' . $_REQUEST['campaign_id'] . "&jump=2&template_id=" . $_REQUEST['attach_to_template_id']; // . '&marketing_id=' . $_REQUEST['attach_to_marketing_id'] . '&record=' . $_REQUEST['attach_to_marketing_id'];
@@ -106,6 +119,10 @@ if (preg_match('/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/
 
         default: case 'get':
             if ($bean = BeanFactory::getBean('EmailTemplates', $emailTemplateId)) {
+                if (!$bean->ACLAccess('View')) {
+                    ACLController::displayNoAccess(true);
+                    sugar_cleanup(true);
+                }
                 $fields = array('id', 'name', 'body', 'body_html', 'subject');
                 foreach ($bean as $key => $value) {
                     if (in_array($key, $fields)) {

@@ -102,26 +102,18 @@ if (isset($_REQUEST['languagePackAction']) && !empty($_REQUEST['languagePackActi
         case 'upload':
         $perform = false;
         $tempFile = '';
-        if (isset($_REQUEST['release_id']) && $_REQUEST['release_id'] != "") {
-            require_once('ModuleInstall/PackageManager/PackageManager.php');
-            $pm = new PackageManager();
-            $tempFile = $pm->download($_REQUEST['release_id']);
+        $file = new UploadFile('language_pack');
+        if ($file->confirm_upload()) {
             $perform = true;
-        //$base_filename = urldecode($tempFile);
-        } else {
-            $file = new UploadFile('language_pack');
-            if ($file->confirm_upload()) {
-                $perform = true;
-                if (strpos((string) $file->mime_type, 'zip') !== false) { // only .zip files
-                    $tempFile = $file->get_stored_filename();
-                    if ($file->final_move($tempFile)) {
-                        $perform = true;
-                    } else {
-                        $errors[] = $mod_strings['ERR_LANG_UPLOAD_3'];
-                    }
+            if (strpos((string) $file->mime_type, 'zip') !== false) { // only .zip files
+                $tempFile = $file->get_stored_filename();
+                if ($file->final_move($tempFile)) {
+                    $perform = true;
                 } else {
-                    $errors[] = $mod_strings['ERR_LANG_UPLOAD_2'];
+                    $errors[] = $mod_strings['ERR_LANG_UPLOAD_3'];
                 }
+            } else {
+                $errors[] = $mod_strings['ERR_LANG_UPLOAD_2'];
             }
         }
 

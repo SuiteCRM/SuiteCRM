@@ -312,11 +312,31 @@ class AOR_Report extends Basic
         } else {
             if ($rowsCount == 1) {
                 $rows[0]['module_path'] = unserialize(base64_decode($rows[0]['module_path']),['allowed_classes' => false]);
+                $module = new $beanList[$this->report_module]();
+
+                $path_module = $this->report_module;
+                if (!empty($rows[0]['module_path']) && is_array($rows[0]['module_path'])) {
+                    foreach ($rows[0]['module_path'] as $rel) {
+                        if (empty($rel)) {
+                            continue;
+                        }
+                        $path_module = getRelatedModule($path_module, $rel);
+                    }
+                }
+                $path_bean = empty($beanList[$path_module]) ? $module : new $beanList[$path_module]();
+
                 if (!$rows[0]['module_path'][0]) {
-                    $module = new $beanList[$this->report_module]();
                     $rows[0]['field_id_name'] = $module->field_defs[$rows[0]['field']]['id_name'] ? $module->field_defs[$rows[0]['field']]['id_name'] : $module->field_defs[$rows[0]['field']]['name'];
                     $rows[0]['module_path'][0] = $module->table_name;
                 } else {
+                    $field_data = $path_bean->field_defs[$rows[0]['field']] ?? null;
+                    if ($field_data === null || $rows[0]['module_path'][0] !== $path_bean->table_name) {
+                        LoggerManager::getLogger()->security(
+                            'AOR_Report: rejected invalid field/module_path in multi-group report: '
+                            . $rows[0]['field'] . ' / ' . $rows[0]['module_path'][0]
+                        );
+                        return '';
+                    }
                     $rows[0]['field_id_name'] = $rows[0]['field'];
                 }
                 $path[] = $rows[0];
@@ -741,6 +761,8 @@ class AOR_Report extends Basic
                 }
             }
 
+            $jsGroupValue = htmlspecialchars(json_encode((string) $group_value, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT), ENT_QUOTES, 'UTF-8');
+
             $html .= '<tr id="pagination" class="pagination-unique" role="presentation">';
 
             $html .= "<td colspan='$i'>
@@ -756,10 +778,10 @@ class AOR_Report extends Basic
                     <span class='suitepicon suitepicon-action-left'></span>
                 </button>";
             } else {
-                $html .= "<button type='button' id='listViewStartButton_top' name='listViewStartButton' title='Start' class='list-view-pagination-button' onclick='changeReportPage(\"" . $this->id . '",0,"' . $group_value . '","' . $tableIdentifier . "\")'>
+                $html .= "<button type='button' id='listViewStartButton_top' name='listViewStartButton' title='Start' class='list-view-pagination-button' onclick='changeReportPage(\"" . $this->id . '",0,' . $jsGroupValue . ',"' . $tableIdentifier . "\")'>
                     <span class='suitepicon suitepicon-action-first'></span>
                 </button>
-                <button type='button' id='listViewPrevButton_top' name='listViewPrevButton' class='list-view-pagination-button' title='Previous' onclick='changeReportPage(\"" . $this->id . '",' . $previous_offset . ',"' . $group_value . '","' . $tableIdentifier . "\")'>
+                <button type='button' id='listViewPrevButton_top' name='listViewPrevButton' class='list-view-pagination-button' title='Previous' onclick='changeReportPage(\"" . $this->id . '",' . $previous_offset . ',' . $jsGroupValue . ',"' . $tableIdentifier . "\")'>
                     <span class='suitepicon suitepicon-action-left'></span>
                 </button>";
             }
@@ -767,10 +789,10 @@ class AOR_Report extends Basic
             $html .= ' <div class="pageNumbers">(' . $start . ' - ' . $end . ' of ' . $total_rows . ')</div>';
             $html .= '</td><td nowrap="nowrap" align="right" class="paginationActionButtons" width="1%">';
             if ($next_offset < $total_rows) {
-                $html .= "<button type='button' id='listViewNextButton_top' name='listViewNextButton' title='Next' class='list-view-pagination-button' onclick='changeReportPage(\"" . $this->id . '",' . $next_offset . ',"' . $group_value . '","' . $tableIdentifier . "\")'>
+                $html .= "<button type='button' id='listViewNextButton_top' name='listViewNextButton' title='Next' class='list-view-pagination-button' onclick='changeReportPage(\"" . $this->id . '",' . $next_offset . ',' . $jsGroupValue . ',"' . $tableIdentifier . "\")'>
                        <span class='suitepicon suitepicon-action-right'></span>
                     </button>
-                     <button type='button' id='listViewEndButton_top' name='listViewEndButton' title='End' class='list-view-pagination-button' onclick='changeReportPage(\"" . $this->id . '",' . $last_offset . ',"' . $group_value . '","' . $tableIdentifier . "\")'>
+                     <button type='button' id='listViewEndButton_top' name='listViewEndButton' title='End' class='list-view-pagination-button' onclick='changeReportPage(\"" . $this->id . '",' . $last_offset . ',' . $jsGroupValue . ',"' . $tableIdentifier . "\")'>
                         <span class='suitepicon suitepicon-action-last'></span>
                     </button>";
             } else {
@@ -907,11 +929,11 @@ class AOR_Report extends Basic
                 if ($field_def['type'] == 'relate' && isset($field_def['id_name'])) {
                     $related_bean = BeanFactory::getBean($field_def['module']);
                     $related_bean->retrieve($group_value);
-                    $moduleFieldByGroupValues[] = ($related_bean instanceof Person) ? $related_bean->full_name : $related_bean->name;
+                    $moduleFieldByGroupValues[] = htmlspecialchars((string) (($related_bean instanceof Person) ? $related_bean->full_name : $related_bean->name), ENT_QUOTES, 'UTF-8', false);
                 } elseif ($field_def['type'] == 'enum') {
                     $moduleFieldByGroupValues[] = $app_list_strings[$field_def['options']][$group_value];
                 } else {
-                     $moduleFieldByGroupValues[] = $group_value;
+                     $moduleFieldByGroupValues[] = htmlspecialchars((string) $group_value, ENT_QUOTES, 'UTF-8', false);
                 }
                 continue;
                 // End
@@ -1509,6 +1531,10 @@ class AOR_Report extends Basic
                 $condition = BeanFactory::newBean('AOR_Conditions');
                 $condition->retrieve($row['id']);
 
+                if (!in_array($condition->logic_op, array('AND', 'OR'), true)) {
+                    $condition->logic_op = 'AND';
+                }
+
                 $path = unserialize(base64_decode($condition->module_path),['allowed_classes' => false]);
 
                 $condition_module = $module;
@@ -1541,6 +1567,13 @@ class AOR_Report extends Basic
                 }
                 if (isset($aor_sql_operator_list[$condition->operator])) {
                     $where_set = false;
+
+                    if (!isset($condition_module->field_defs[$condition->field])) {
+                        LoggerManager::getLogger()->warn(
+                            'AOR_Report: rejected invalid condition field: ' . $condition->field
+                        );
+                        continue;
+                    }
 
                     $data = $condition_module->field_defs[$condition->field];
 
@@ -1682,6 +1715,8 @@ class AOR_Report extends Basic
                                         $field = 'DATE(' . $field . ')';
                                         $value = 'Curdate()';
                                     }
+                                } elseif (!is_string($params[0]) || !isset($condition_module->field_defs[$params[0]])) {
+                                    $value = $this->db->convert('', 'now');
                                 } else {
                                     $data = $condition_module->field_defs[$params[0]];
                                     if ((isset($data['source']) && $data['source'] == 'custom_fields')) {
@@ -1701,6 +1736,18 @@ class AOR_Report extends Basic
                             }
 
                             if ($params[1] !== 'now') {
+                                if (isset($params[2])) {
+                                    $params[2] = (int)filter_var($params[2], FILTER_VALIDATE_INT);
+                                }
+                                $dateUnits = array_filter(
+                                    array_keys($app_list_strings['aow_date_type_list'] ?? array()),
+                                    function ($unit) {
+                                        return is_string($unit) && preg_match('/^[a-z_]+$/', $unit) === 1;
+                                    }
+                                );
+                                if (!isset($params[3]) || !in_array($params[3], $dateUnits, true)) {
+                                    $params[3] = 'day';
+                                }
                                 switch ($params[3]) {
                                     case 'business_hours';
                                         if ($params[0] === 'now') {

@@ -59,6 +59,7 @@ $out = "";
 
 $contentType = "";
 $allpath = "";
+$seen = array();
 
 foreach ($_REQUEST as $param => $val) {
     //No backtracking in the path
@@ -88,6 +89,11 @@ foreach ($_REQUEST as $param => $val) {
     $path = substr($path, 0, strrpos($path, "_")) . "." . $extension;
     $contents = '';
     if (is_file($path)) {
+        $real = realpath($path);
+        if (isset($seen[$real])) {
+            continue;
+        }
+        $seen[$real] = true;
         $out .= "/*" . $path . "*/\n";
         $contents =  file_get_contents($path);
         $out .= $contents . "\n";

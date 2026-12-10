@@ -82,7 +82,8 @@ while (strpos($bodyHTML, "ta_replace") !== false) {
 //<<<----------end replacing marked text inputs with text area tags
 
 $guid = create_guid();
-$form_file = "upload://$guid";
+sugar_mkdir('upload://webtolead', null, true);
+$form_file = "upload://webtolead/$guid";
 
 $SugarTiny =  new SugarTinyMCE();
 $html = $SugarTiny->cleanEncodedMCEHtml($bodyHTML);

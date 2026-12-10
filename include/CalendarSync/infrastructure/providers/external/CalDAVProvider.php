@@ -46,6 +46,7 @@ require_once 'include/CalendarSync/domain/entities/CalendarAccountEvent.php';
  */
 class CalDAVProvider extends AbstractCalendarProvider
 {
+    protected const MAX_RESPONSE_BYTES = 31457280;
 
     protected ?string $calendarUrl = null;
 
@@ -73,7 +74,7 @@ class CalDAVProvider extends AbstractCalendarProvider
             );
 
             if ($response['httpCode'] < 200 || $response['httpCode'] >= 300) {
-                $log->error("CalDAVProvider: CalDAV server error: HTTP {$response['httpCode']}. Body: {$response['body']}");
+                $log->error("CalDAVProvider: CalDAV server error: HTTP {$response['httpCode']}. Body: " . substr((string) $response['body'], 0, 500));
                 throw new RuntimeException("CalDAV server error: HTTP {$response['httpCode']}");
             }
 
@@ -157,31 +158,50 @@ class CalDAVProvider extends AbstractCalendarProvider
             $allHeaders = array_merge($authHeaders, $headers);
 
             $responseHeaders = [];
+            $responseBody = '';
+            $tooLarge = false;
             curl_setopt($curl, CURLOPT_URL, $url);
             curl_setopt($curl, CURLOPT_HTTPHEADER, $allHeaders);
-            curl_setopt($curl, CURLOPT_RETURNTRANSFER, true);
             curl_setopt($curl, CURLOPT_SSL_VERIFYPEER, true);
             curl_setopt($curl, CURLOPT_TIMEOUT, 30);
             curl_setopt($curl, CURLOPT_CUSTOMREQUEST, $method);
             curl_setopt($curl, CURLOPT_PROTOCOLS, CURLPROTO_HTTP | CURLPROTO_HTTPS);
             curl_setopt($curl, CURLOPT_REDIR_PROTOCOLS, CURLPROTO_HTTP | CURLPROTO_HTTPS);
-            curl_setopt($curl, CURLOPT_HEADERFUNCTION, function ($_curl, $header) use (&$responseHeaders) {
+            curl_setopt($curl, CURLOPT_HEADERFUNCTION, function ($_curl, $header) use (&$responseHeaders, &$tooLarge) {
                 $length = strlen($header);
                 $parts = explode(':', $header, 2);
                 if (count($parts) === 2) {
-                    $responseHeaders[strtolower(trim($parts[0]))] = trim($parts[1]);
+                    $name = strtolower(trim($parts[0]));
+                    $value = trim($parts[1]);
+                    $responseHeaders[$name] = $value;
+                    if ($name === 'content-length' && ctype_digit($value) && (int) $value > self::MAX_RESPONSE_BYTES) {
+                        $tooLarge = true;
+                        return 0;
+                    }
                 }
                 return $length;
+            });
+            curl_setopt($curl, CURLOPT_WRITEFUNCTION, function ($_curl, $chunk) use (&$responseBody, &$tooLarge) {
+                if (strlen($responseBody) + strlen($chunk) > self::MAX_RESPONSE_BYTES) {
+                    $tooLarge = true;
+                    return 0;
+                }
+                $responseBody .= $chunk;
+                return strlen($chunk);
             });
 
             if ($body !== null) {
                 curl_setopt($curl, CURLOPT_POSTFIELDS, $body);
             }
 
-            $response = curl_exec($curl);
+            curl_exec($curl);
             $httpCode = curl_getinfo($curl, CURLINFO_HTTP_CODE);
             $error = curl_error($curl);
             curl_close($curl);
+
+            if ($tooLarge) {
+                throw new RuntimeException('CalDAV response too large');
+            }
 
             if ($error) {
                 throw new RuntimeException('Network error: ' . $error);
@@ -189,7 +209,7 @@ class CalDAVProvider extends AbstractCalendarProvider
 
             return [
                 'httpCode' => $httpCode,
-                'body' => $response,
+                'body' => $responseBody,
                 'headers' => $responseHeaders
             ];
         } catch (RuntimeException $e) {

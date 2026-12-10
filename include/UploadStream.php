@@ -158,9 +158,13 @@ class UploadStream
      */
     public static function path($path)
     {
-        $path = substr($path, strlen(self::STREAM_NAME) + 3); // cut off upload://
+        $prefix = self::STREAM_NAME . '://';
+        if (strncmp((string) $path, $prefix, strlen($prefix)) !== 0) {
+            return null;
+        }
+        $path = substr($path, strlen($prefix)); // cut off upload://
         $path = str_replace("\\", "/", $path); // canonicalize path
-        if ($path == ".." || substr($path, 0, 3) == "../" || substr($path, -3, 3) == "/.." || strstr($path, "/../")) {
+        if ($path === '' || $path == ".." || substr($path, 0, 3) == "../" || substr($path, -3, 3) == "/.." || strstr($path, "/../")) {
             return null;
         }
 

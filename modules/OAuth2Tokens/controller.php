@@ -51,6 +51,9 @@ class OAuth2TokensController extends SugarController
             $tokens = $this->bean->get_full_list();
             if ($tokens) {
                 foreach ($tokens as $token) {
+                    if (!$this->isOwnerOrAdmin($token)) {
+                        continue;
+                    }
                     if (isTrue($_REQUEST['Delete'] ?? false)) {
                         $token->mark_deleted($token->id);
                         continue;
@@ -63,6 +66,9 @@ class OAuth2TokensController extends SugarController
         } elseif (!empty($_REQUEST['mass'])) {
             foreach ($_REQUEST['mass'] as $id) {
                 $token = BeanFactory::getBean('OAuth2Tokens', $id);
+                if (empty($token->id) || !$this->isOwnerOrAdmin($token)) {
+                    continue;
+                }
                 if (isTrue($_REQUEST['Delete'] ?? false)) {
                     $token->mark_deleted($token->id);
                     continue;
@@ -71,5 +77,32 @@ class OAuth2TokensController extends SugarController
                 $token->save();
             }
         }
+    }
+
+    /**
+     * OAuth2Tokens/OAuth2AuthCodes do not implement ACL, so per-record
+     * authorization must be enforced explicitly: only the token's owner
+     * or an admin may revoke/delete it.
+     */
+    protected function action_delete()
+    {
+        if (empty($_REQUEST['record'])) {
+            sugar_die("A record number must be specified to delete");
+        }
+
+        $token = BeanFactory::getBean('OAuth2Tokens', $_REQUEST['record']);
+        if (empty($token->id) || !$this->isOwnerOrAdmin($token)) {
+            ACLController::displayNoAccess(true);
+            sugar_cleanup(true);
+        }
+
+        $token->mark_deleted($token->id);
+    }
+
+    protected function isOwnerOrAdmin(SugarBean $bean)
+    {
+        global $current_user;
+
+        return $current_user->isAdmin() || $bean->assigned_user_id === $current_user->id;
     }
 }

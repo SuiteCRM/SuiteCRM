@@ -59,6 +59,19 @@ class OAuthKey extends Basic
 
     public static $keys_cache = array();
 
+    public function ACLAccess($view, $is_owner = 'not_set', $in_group = 'not_set')
+    {
+        global $current_user;
+        if (is_admin($current_user)) {
+            return true;
+        }
+        $restricted = array('list', 'index', 'listview', 'view', 'detail', 'detailview', 'edit', 'editview', 'popupeditview', 'save', 'export', 'import', 'massupdate');
+        if (in_array(strtolower((string) $view), $restricted, true)) {
+            return false;
+        }
+        return parent::ACLAccess($view, $is_owner, $in_group);
+    }
+
     /**
      * Get record by consumer key
      * @param string $key

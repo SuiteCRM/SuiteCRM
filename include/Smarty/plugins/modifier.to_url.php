@@ -77,11 +77,13 @@ r36643 - 2008-06-11 14:28:43 -0700 (Wed, 11 Jun 2008) - dwheeler - bug 20270: Ad
  */
 function smarty_modifier_to_url($string)
 {
-    if (preg_match('/^[^:\/]*:\/\/.*/', $string)) {
-    	return $string;
-    } else {
-    	return 'http://' . $string;
+    if (preg_match('/^([a-zA-Z][a-zA-Z0-9+.-]*):\/\//', $string, $matches)) {
+        if (in_array(strtolower($matches[1]), ['http', 'https', 'ftp', 'ftps'], true)) {
+            return $string;
+        }
+        return 'http://' . substr($string, strlen($matches[0]));
     }
+    return 'http://' . $string;
 }
 
 ?>

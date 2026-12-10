@@ -208,6 +208,11 @@ class ConfiguratorController extends SugarController
      */
     public function action_historyContactsEmailsSave()
     {
+        global $current_user;
+        if (!is_admin($current_user)) {
+            sugar_die($GLOBALS['app_strings']['ERR_NOT_ADMIN']);
+        }
+
         if (!empty($_POST['modules']) && is_array($_POST['modules'])) {
             require_once('include/SubPanel/SubPanelDefinitions.php');
 

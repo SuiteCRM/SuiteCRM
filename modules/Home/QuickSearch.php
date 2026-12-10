@@ -511,6 +511,10 @@ class quicksearchQuery
     {
         global $sugar_config;
 
+        if (isset($args['limit'])) {
+            $args['limit'] = max(0, min((int) $args['limit'], max((int) $sugar_config['list_max_entries_per_page'], 30)));
+        }
+
         // override query limits
         if (isset($args['limit']) && $sugar_config['list_max_entries_per_page'] < ($args['limit'] + 1)) {
             $sugar_config['list_max_entries_per_page'] = ($args['limit'] + 1);

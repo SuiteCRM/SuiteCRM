@@ -158,11 +158,7 @@ class RSSDashlet extends Dashlet
         // suppress XML errors
         libxml_use_internal_errors(true);
 
-        if (validate_external_host((string) $url) === false) {
-            return $this->dashletStrings['ERR_LOADING_FEED'];
-        }
-
-        $data = file_get_contents($url);
+        $data = fetch_external_url_safely((string) $url);
         if (!$data) {
             return $this->dashletStrings['ERR_LOADING_FEED'];
         }
@@ -181,11 +177,14 @@ class RSSDashlet extends Dashlet
                         $link = htmlspecialchars($item->link, ENT_QUOTES, 'UTF-8');
                         $title = htmlspecialchars($item->title, ENT_QUOTES, 'UTF-8');
                         $description = htmlspecialchars($item->description, ENT_QUOTES, 'UTF-8');
+                        if (!preg_match('/^https?:\/\//i', (string) $item->link)) {
+                            $link = '';
+                        }
                         $output .= <<<EOHTML
 <tr>
 <td>
-    <h3><a href="{$item->link}" target="_child">{$item->title}</a></h3>
-    {$item->description}
+    <h3><a href="{$link}" target="_child">{$title}</a></h3>
+    {$description}
 </td>
 </tr>
 EOHTML;
@@ -198,14 +197,18 @@ EOHTML;
                 if (empty($link)) {
                     $link = $entry->link[0]['href'];
                 }
-                $link = htmlspecialchars((string) $link, ENT_QUOTES, 'UTF-8');
+                $rawLink = (string) $link;
+                $link = htmlspecialchars($rawLink, ENT_QUOTES, 'UTF-8');
                 $title = htmlspecialchars($entry->title, ENT_QUOTES, 'UTF-8');
                 $summary = htmlspecialchars($entry->summary, ENT_QUOTES, 'UTF-8');
+                if (!preg_match('/^https?:\/\//i', $rawLink)) {
+                    $link = '';
+                }
                 $output .= <<<EOHTML
 <tr>
 <td>
-    <h3><a href="{$link}" target="_child">{$entry->title}</a></h3>
-    {$entry->summary}
+    <h3><a href="{$link}" target="_child">{$title}</a></h3>
+    {$summary}
 </td>
 </tr>
 EOHTML;

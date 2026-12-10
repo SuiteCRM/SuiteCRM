@@ -2560,6 +2560,16 @@ class SugarBean
                 ) {
                     $this->$key = purify_html($this->$key, ['HTML.ForbiddenElements' => ['iframe' => true]]);
                 }
+
+                if (
+                    isset($def['type']) && $def['type'] == 'url' &&
+                    property_exists($this, $key) &&
+                    !empty($this->$key) &&
+                    preg_match('/^\s*([a-zA-Z][a-zA-Z0-9+.-]*):\/\//', (string) $this->$key, $schemeMatch) &&
+                    !in_array(strtolower($schemeMatch[1]), ['http', 'https', 'ftp', 'ftps'], true)
+                ) {
+                    $this->$key = '';
+                }
             }
         }
     }
@@ -3573,10 +3583,10 @@ class SugarBean
     public function getOwnerWhere($user_id)
     {
         if (isset($this->field_defs['assigned_user_id'])) {
-            return " $this->table_name.assigned_user_id ='$user_id' ";
+            return " $this->table_name.assigned_user_id =" . $this->db->quoted($user_id) . " ";
         }
         if (isset($this->field_defs['created_by'])) {
-            return " $this->table_name.created_by ='$user_id' ";
+            return " $this->table_name.created_by =" . $this->db->quoted($user_id) . " ";
         }
         return '';
     }
@@ -3670,7 +3680,7 @@ class SugarBean
 
         $accessWhere = $this->buildAccessWhere('list');
         if (!empty($accessWhere)) {
-            $where .= empty($where) ? $accessWhere : ' AND ' . $accessWhere;
+            $where = empty($where) ? $accessWhere : '(' . $where . ') AND ' . $accessWhere;
         }
 
         if (!empty($params['distinct'])) {
@@ -6022,7 +6032,7 @@ class SugarBean
             $query = "SELECT * FROM $table ";
             $where = "WHERE deleted = '0'  ";
             foreach ($relate_values as $name => $value) {
-                $where .= " AND $name = '$value' ";
+                $where .= " AND $name = '" . $this->db->quote($value) . "' ";
             }
             $query .= $where;
             $result = $this->db->query($query, false, "Looking For Duplicate Relationship:" . $query);
@@ -6034,9 +6044,11 @@ class SugarBean
             if (isset($data_values)) {
                 $relate_values = array_merge($relate_values, $data_values);
             }
+            $quotedValues = array_map(function ($v) {
+                return "'" . $this->db->quote((string) $v) . "'";
+            }, array_values($relate_values));
             $query = "INSERT INTO $table (id, " . implode(',', array_keys($relate_values)) . ", date_modified) " .
-                "VALUES ('" . create_guid() . "', " . "'" .
-                implode("', '", $relate_values) . "', " . $date_modified . ")";
+                "VALUES ('" . create_guid() . "', " . implode(', ', $quotedValues) . ", " . $date_modified . ")";
 
             $this->db->query($query, false, "Creating Relationship:" . $query);
         } elseif ($do_update) {

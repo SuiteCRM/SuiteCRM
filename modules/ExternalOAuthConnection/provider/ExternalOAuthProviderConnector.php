@@ -104,6 +104,16 @@ abstract class ExternalOAuthProviderConnector implements ExternalOAuthProviderCo
 
         $params = array_merge($params, $this->getExtraProviderParams($config));
 
+        foreach ($params as $key => $value) {
+            if (!is_string($value) || $value === '' || stripos((string) $key, 'url') === false) {
+                continue;
+            }
+            if (validate_external_host($value) === false) {
+                $GLOBALS['log']->security("ExternalOAuthProviderConnector::getProvider() blocked disallowed $key: $value");
+                return null;
+            }
+        }
+
         return new GenericProvider($params);
     }
 

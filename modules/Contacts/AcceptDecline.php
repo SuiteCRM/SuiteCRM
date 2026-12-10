@@ -46,6 +46,27 @@ global $sugar_config, $dbconfig, $beanList, $beanFiles, $app_strings, $app_list_
 
 global $currentModule, $focus;
 
+$inviteeType = '';
+$inviteeId = '';
+if (!empty($_REQUEST['user_id'])) {
+    $inviteeType = 'user';
+    $inviteeId = $_REQUEST['user_id'];
+} elseif (!empty($_REQUEST['contact_id'])) {
+    $inviteeType = 'contact';
+    $inviteeId = $_REQUEST['contact_id'];
+} elseif (!empty($_REQUEST['lead_id'])) {
+    $inviteeType = 'lead';
+    $inviteeId = $_REQUEST['lead_id'];
+}
+$acceptToken = $_REQUEST['token'] ?? '';
+$acceptModule = $_REQUEST['module'] ?? '';
+$acceptRecord = $_REQUEST['record'] ?? '';
+$acceptStatus = $_REQUEST['accept_status'] ?? '';
+if ($inviteeType === '' || !is_string($inviteeId) || !is_string($acceptToken) || !is_string($acceptModule) || !is_string($acceptRecord) || !is_string($acceptStatus)
+    || !hash_equals(get_accept_decline_token($acceptModule, $acceptRecord, $inviteeType, $inviteeId, $acceptStatus), $acceptToken)) {
+    die('Invalid or expired invitation link. Please contact the organiser.');
+}
+
 if (!empty($_REQUEST['user_id'])) {
     $current_user = BeanFactory::newBean('Users');
     $result = $current_user->retrieve($_REQUEST['user_id']);

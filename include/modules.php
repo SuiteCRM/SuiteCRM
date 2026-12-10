@@ -282,7 +282,7 @@ $modInvisList = [
 
 $adminOnlyList = [
     //module => list of actions  (all says all actions are admin only)
-    //'Administration' => ['all'=>1, 'SupportPortal'=>'allow'],
+    'Administration' => ['all' => 1, 'SupportPortal' => 'allow'],
     'Dropdown' => ['all' => 1],
     'Dynamic' => ['all' => 1],
     'DynamicFields' => ['all' => 1],
@@ -296,6 +296,8 @@ $adminOnlyList = [
     'UpgradeWizard' => ['all' => 1],
     'Studio' => ['all' => 1],
     'Schedulers' => ['all' => 1],
+    'SchedulersJobs' => ['all' => 1],
+    'ModuleBuilder' => ['all' => 1],
 ];
 
 $modInvisList[] = 'ACL';

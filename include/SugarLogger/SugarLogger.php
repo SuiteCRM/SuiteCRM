@@ -283,10 +283,14 @@ class SugarLogger implements LoggerTemplate
             $message = print_r($message, true);
         }
 
+        $message = (string) $message;
+        $message = str_replace(["\r\n", "\r", "\n"], ' ', $message);
+        $message = htmlspecialchars($message, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 
         if (isset($sugar_config['show_log_trace']) && $sugar_config['show_log_trace']) {
             $trace = $this->getTraceString();
-            $message .= ("\n" . $trace);
+            $trace = str_replace(["\r\n", "\r", "\n"], ' | ', $trace);
+            $message .= (' ' . htmlspecialchars($trace, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8'));
         }
 
         $format = new IntlDateFormatter(

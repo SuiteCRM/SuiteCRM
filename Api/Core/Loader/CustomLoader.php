@@ -116,6 +116,21 @@ class CustomLoader
     }
     
     /**
+     * @param string $file
+     * @return bool
+     */
+    protected static function isWithinCustomPath($file)
+    {
+        $base = realpath(self::$customPath);
+        $resolved = realpath($file);
+        if ($base === false || $resolved === false) {
+            return false;
+        }
+
+        return strpos($resolved, rtrim($base, DIRECTORY_SEPARATOR) . DIRECTORY_SEPARATOR) === 0;
+    }
+
+    /**
      * include and merge custom arrays (custom file should return an array)
      *
      * @param array $array
@@ -130,6 +145,9 @@ class CustomLoader
         if (!file_exists($customFile)) {
             self::$lastError = self::ERR_FILE_NOT_FOUND;
             LoggerManager::getLogger()->debug('Custom file is not exists: ' . $customFile);
+        } elseif (!self::isWithinCustomPath($customFile)) {
+            self::$lastError = self::ERR_FILE_NOT_FOUND;
+            LoggerManager::getLogger()->security('CustomLoader::mergeCustomArray() rejected a custom file outside the custom path');
         } else {
             $customs = include $customFile;
             if (!is_array($customs)) {

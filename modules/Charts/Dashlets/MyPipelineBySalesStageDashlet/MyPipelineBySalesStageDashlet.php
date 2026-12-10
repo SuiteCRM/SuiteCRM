@@ -381,7 +381,14 @@ EOD;
             " AND opportunities.date_closed <= ". DBManagerFactory::getInstance()->convert("'".$this->mypbss_date_end."'", 'date') .
             " AND opportunities.assigned_user_id = users.id  AND opportunities.deleted=0 ";
         if (isset($this->mypbss_sales_stages) && count($this->mypbss_sales_stages) > 0) {
-            $query .= " AND opportunities.sales_stage IN ('" . implode("','", $this->mypbss_sales_stages) . "') ";
+            $db = DBManagerFactory::getInstance();
+            $safeSalesStages = array_map(
+                static function ($stage) use ($db) {
+                    return $db->quote((string) $stage);
+                },
+                (array) $this->mypbss_sales_stages
+            );
+            $query .= " AND opportunities.sales_stage IN ('" . implode("','", $safeSalesStages) . "') ";
         }
         $query .= " GROUP BY opportunities.sales_stage ,users.user_name,opportunities.assigned_user_id";
 

@@ -66,10 +66,18 @@ if (!$focus->ACLAccess('Delete')) {
     ACLController::displayNoAccess(true);
     sugar_cleanup(true);
 }
-if (isset($_REQUEST['object']) && $_REQUEST['object']="documentrevision") {
+if (isset($_REQUEST['object']) && $_REQUEST['object'] == "documentrevision") {
     //delete document revision.
-    $focus = BeanFactory::newBean('DocumentRevisions');
-    UploadFile::unlink_file($_REQUEST['revision_id'], $_REQUEST['filename']);
+    $revision = BeanFactory::newBean('DocumentRevisions');
+    $revision->retrieve($_REQUEST['revision_id']);
+
+    if (empty($revision->id) || empty($focus->id) || $revision->document_id !== $focus->id) {
+        ACLController::displayNoAccess(true);
+        sugar_cleanup(true);
+    }
+
+    UploadFile::unlink_file($revision->id, $_REQUEST['filename'] ?? '');
+    $focus = $revision;
 }
 
 $focus->mark_deleted($_REQUEST['record']);

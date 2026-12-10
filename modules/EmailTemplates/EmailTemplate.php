@@ -860,7 +860,7 @@ class EmailTemplate extends SugarBean
     public function cleanBean()
     {
         $this->storedVariables = array();
-        $this->body_html = preg_replace_callback('/\{::[^}]+::\}/', function (array $text) : string {
+        $this->body_html = preg_replace_callback('/\{::[a-zA-Z0-9_]+(?:::[a-zA-Z0-9_]+)*::\}/', function (array $text) : string {
             return $this->storeVariables($text);
         }, (string) $this->body_html);
         parent::cleanBean();
@@ -935,6 +935,12 @@ class EmailTemplate extends SugarBean
             $toFile = $match[2] . '.' . $fileExtension;
             if (is_string($toFile) && !has_valid_image_extension('repair-entrypoint-images-fileext', $toFile)){
                 $log->error("repairEntryPointImages | file with invalid extension '$toFile'");
+                return;
+            }
+
+            $sourceFile = 'upload://' . $match[2];
+            if (file_exists($sourceFile) && @getimagesize($sourceFile) === false) {
+                $log->security("repairEntryPointImages | attachment '" . $match[2] . "' is not a valid raster image");
                 return;
             }
 

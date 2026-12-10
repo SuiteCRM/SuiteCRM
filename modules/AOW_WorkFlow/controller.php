@@ -632,6 +632,14 @@ class AOW_WorkFlowController extends SugarController
 
     protected function action_testFlow()
     {
+        global $current_user;
+
+        if (!is_admin($current_user)) {
+            ACLController::displayNoAccess(true);
+            sugar_cleanup(true);
+            return;
+        }
+
         echo 'Started<br />';
         require_once('modules/AOW_WorkFlow/AOW_WorkFlow.php');
         $workflow = BeanFactory::newBean('AOW_WorkFlow');

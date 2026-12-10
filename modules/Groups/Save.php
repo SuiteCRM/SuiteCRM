@@ -41,6 +41,11 @@ if (!defined('sugarEntry') || !sugarEntry) {
  * display the words "Powered by SugarCRM" and "Supercharged by SuiteCRM".
  */
 
+global $current_user;
+if (!is_admin($current_user)) {
+    throw new RuntimeException('Not authorized');
+}
+
 $focus = BeanFactory::newBean('Groups');
 
 // New user
@@ -50,19 +55,6 @@ if (isset($_REQUEST['record']) && !empty($_REQUEST['record'])) {
     $focus->retrieve($_REQUEST['record']);
 }
 
-foreach ($focus->column_fields as $field) {
-    if (isset($_POST[$field])) {
-        $value = $_POST[$field];
-        $focus->$field = $value;
-    }
-}
-
-foreach ($focus->additional_column_fields as $field) {
-    if (isset($_POST[$field])) {
-        $value = $_POST[$field];
-        $focus->$field = $value;
-    }
-}
 if (isset($_REQUEST['user_name']) && !empty($_REQUEST['user_name'])) {
     $focus->user_name	= $_REQUEST['user_name'];
     $focus->last_name	= $_REQUEST['user_name'];

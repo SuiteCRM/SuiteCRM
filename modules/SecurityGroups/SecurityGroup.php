@@ -360,6 +360,9 @@ class SecurityGroup extends SecurityGroup_sugar
                 //relate_to is not guaranteed to be a module name anymore.
                 //if it isn't load the relationship and find the module name that way
                 if (!array_key_exists($_REQUEST['relate_to'], $security_modules)) {
+                    if (!preg_match('/^\w+$/', (string) $_REQUEST['relate_to'])) {
+                        return;
+                    }
                     //check to see if relate_to is the relationship name
                     require_once 'modules/Relationships/Relationship.php';
                     $relationship = BeanFactory::newBean('Relationships');

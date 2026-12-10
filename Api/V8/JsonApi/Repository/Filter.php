@@ -84,6 +84,16 @@ class Filter
                 ));
             }
 
+            $isSensitive = isTrue($bean->field_defs[$field]['sensitive'] ?? false);
+
+            if ($isSensitive) {
+                throw new \InvalidArgumentException(sprintf(
+                    'Filter field %s in %s module is not found',
+                    $field,
+                    $bean->getObjectName()
+                ));
+            }
+
             if (!is_array($expr)) {
                 throw new \InvalidArgumentException(sprintf('Filter field %s must be an array', $field));
             }

@@ -130,7 +130,17 @@ class AlertsController extends SugarController
 
     public function action_markAsRead()
     {
+        global $current_user;
+
         $bean = BeanFactory::getBean('Alerts', $_GET['record']);
+
+        if (empty($bean->id) || $bean->assigned_user_id !== $current_user->id) {
+            http_response_code(403);
+            echo json_encode(['error' => 'Not authorized to modify this alert.']);
+            $this->view = '';
+            return;
+        }
+
         $bean->is_read = 1;
         $bean->save();
 
@@ -139,7 +149,15 @@ class AlertsController extends SugarController
 
     public function action_redirect()
     {
+        global $current_user;
+
         $bean = BeanFactory::getBean('Alerts', $_GET['record']);
+
+        if (empty($bean->id) || $bean->assigned_user_id !== $current_user->id) {
+            SugarApplication::redirect('index.php');
+            return;
+        }
+
         $redirect_url = $bean->url_redirect;
         $bean->is_read = 1;
         $bean->save();

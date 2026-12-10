@@ -208,8 +208,8 @@ $rest_dir = remove_file_extension($install_file)."-restore";
 $files_to_handle  = array();
 register_shutdown_function("rmdir_recursive", $unzip_dir);
 
-if (((defined('MODULE_INSTALLER_PACKAGE_SCAN') && MODULE_INSTALLER_PACKAGE_SCAN)
-    || !empty($GLOBALS['sugar_config']['moduleInstaller']['packageScan'])) && $install_type != 'patch') {
+if ((defined('MODULE_INSTALLER_PACKAGE_SCAN') && MODULE_INSTALLER_PACKAGE_SCAN)
+    || !empty($GLOBALS['sugar_config']['moduleInstaller']['packageScan'])) {
     require_once('ModuleInstall/ModuleScanner.php');
     $ms = new ModuleScanner();
     $ms->scanPackage($unzip_dir);

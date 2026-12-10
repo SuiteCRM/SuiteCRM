@@ -153,11 +153,21 @@ class security_utilsTest extends SuitePHPUnitFrameworkTestCase
         $_SERVER['REMOTE_ADDR'] = '1.1.1.3';
         self::assertSame('1.1.1.3', query_client_ip());
 
+        //forwarded headers are ignored unless REMOTE_ADDR is a trusted proxy
         $_SERVER['HTTP_FROM'] = '1.1.1.2';
+        $_SERVER['HTTP_CLIENT_IP'] = '1.1.1.1';
+        self::assertSame('1.1.1.3', query_client_ip());
+
+        $GLOBALS['sugar_config']['trusted_proxy_ips'] = array('1.1.1.3');
+        self::assertSame('1.1.1.1', query_client_ip());
+
+        unset($_SERVER['HTTP_CLIENT_IP']);
         self::assertSame('1.1.1.2', query_client_ip());
 
-        $_SERVER['HTTP_CLIENT_IP'] = '1.1.1.1';
-        self::assertSame('1.1.1.1', query_client_ip());
+        $GLOBALS['sugar_config']['trusted_proxy_ips'] = array('9.9.9.9');
+        self::assertSame('1.1.1.3', query_client_ip());
+
+        unset($GLOBALS['sugar_config']['trusted_proxy_ips'], $_SERVER['HTTP_FROM']);
     }
 
     public function testget_val_array(): void

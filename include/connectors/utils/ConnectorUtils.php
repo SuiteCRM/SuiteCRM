@@ -766,6 +766,10 @@ class ConnectorUtils
         $lang = empty($language) ? $GLOBALS['current_language'] : $language;
         $lang .= '.lang.php';
         $dir = str_replace('_', '/', $source_id);
+        if (strpos($dir, '..') !== false) {
+            $GLOBALS['log']->error("Invalid source_id (path traversal attempt) for getConnectorStrings: {$source_id}");
+            return array();
+        }
         if (file_exists("custom/modules/Connectors/connectors/sources/{$dir}/language/{$lang}")) {
             require("custom/modules/Connectors/connectors/sources/{$dir}/language/{$lang}");
             return !empty($connector_strings) ? $connector_strings : array();
@@ -796,6 +800,11 @@ class ConnectorUtils
         $lang = empty($language) ? $GLOBALS['current_language'] : $language;
         $lang .= '.lang.php';
         $dir = str_replace('_', '/', $source_id);
+
+        if (strpos($dir, '..') !== false) {
+            $GLOBALS['log']->error("Invalid source_id (path traversal attempt) for setConnectorStrings: {$source_id}");
+            return false;
+        }
 
         if (!write_array_to_file("connector_strings", $connector_strings, "custom/modules/Connectors/connectors/sources/{$dir}/language/{$lang}")) {
             //Log error and return empty array

@@ -194,9 +194,12 @@ EOQ;
                     continue;
                 }
                 $file_location = sugar_cached("images/{$filename}");
-                $mime_type = pathinfo($filename, PATHINFO_EXTENSION);
+                $mime_type = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
 
-                if (file_exists($file_location)) {
+                $allowedPromotionExtensions = array_diff(array_map('strtolower', $sugar_config['valid_image_ext'] ?? ['gif', 'png', 'jpg', 'jpeg']), ['svg']);
+                $extensionAllowed = in_array($mime_type, $allowedPromotionExtensions, true);
+
+                if ($extensionAllowed && file_exists($file_location)) {
                     //$id = create_guid();
 
                     $note = BeanFactory::newBean('Notes');

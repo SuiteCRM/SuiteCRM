@@ -86,6 +86,26 @@ if ($func == 'getTemplateValidation') {
 
     echo json_encode($return);
 } else {
+    $campaign = BeanFactory::newBean('Campaigns');
+    $campaign->retrieve($campaignId);
+    $authorized = !empty($campaign->id) && $campaign->ACLAccess('edit');
+    if ($authorized && !empty($marketingId)) {
+        $marketingCheck = BeanFactory::newBean('EmailMarketing');
+        $marketingCheck->retrieve($marketingId);
+        $authorized = !empty($marketingCheck->id) && $marketingCheck->ACLAccess('edit');
+    } elseif ($authorized) {
+        $authorized = ACLController::checkAccess('EmailMarketing', 'edit', true);
+    }
+    if ($authorized && !empty($_POST['templateId'])) {
+        $templateCheck = BeanFactory::newBean('EmailTemplates');
+        $templateCheck->retrieve($db->quote($_POST['templateId']));
+        $authorized = !empty($templateCheck->id) && $templateCheck->ACLAccess('view');
+    }
+    if (!$authorized) {
+        $GLOBALS['log']->security('setCampaignMarketingAndTemplate: access denied');
+        throw new RuntimeException('Access denied.');
+    }
+
     if (!$marketingId) {
         if (!empty($_SESSION['campaignWizard'][$campaignId]['defaultSelectedMarketingId']) && $func != 'createEmailMarketing') {
             $marketingId = $_SESSION['campaignWizard'][$campaignId]['defaultSelectedMarketingId'];

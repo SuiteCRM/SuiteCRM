@@ -306,6 +306,11 @@ class UploadMultipleFiles
 
         $this->mime_type = $this->getMime($_FILES[$this->field_name]);
         $this->stored_file_name = $this->create_stored_filename();
+        if ($this->stored_file_name === false) {
+            LoggerManager::getLogger()->security("Blocked upload with disallowed extension: {$_FILES[$this->field_name]['name'][$this->index]}");
+
+            return false;
+        }
         $this->temp_file_location = $_FILES[$this->field_name]['tmp_name'][$this->index];
         $this->uploaded_file_name = $_FILES[$this->field_name]['name'][$this->index];
 
@@ -406,7 +411,7 @@ class UploadMultipleFiles
 
     /**
      * creates a file's name for preparation for saving
-     * @return string
+     * @return string|bool false if the extension is on upload_badext
      */
     public function create_stored_filename()
     {
@@ -437,9 +442,7 @@ class UploadMultipleFiles
         // cn: bug 6347 - fix file extension detection
         foreach ($sugar_config['upload_badext'] as $badExt) {
             if (strtolower($this->file_ext) === strtolower($badExt)) {
-                $stored_file_name .= ".txt";
-                $this->file_ext = "txt";
-                break; // no need to look for more
+                return false;
             }
         }
 

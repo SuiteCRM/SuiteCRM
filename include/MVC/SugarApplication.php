@@ -477,7 +477,7 @@ class SugarApplication
      */
     private $globalModifyActions = array(
         'massupdate', 'configuredashlet', 'import', 'importvcardsave', 'inlinefieldsave',
-        'wlsave', 'quicksave'
+        'wlsave', 'quicksave', 'targetlistupdate'
     );
 
     /**
@@ -497,6 +497,7 @@ class SugarApplication
         'SugarFavorites' => array('tag'),
         'Import' => array('last', 'undo'),
         'Users' => array('changepassword', "generatepassword"),
+        'jjwg_Maps' => array('add_to_target_list'),
     );
 
     protected function isModifyAction()
@@ -509,14 +510,14 @@ class SugarApplication
             if ($this->modifyModules[$this->controller->module] === true) {
                 return true;
             }
-            if (in_array($this->controller->action, $this->modifyModules[$this->controller->module])) {
+            if (in_array($action, array_map('strtolower', $this->modifyModules[$this->controller->module]), true)) {
                 return true;
             }
         }
-        if (in_array($this->controller->action, $this->globalModifyActions)) {
+        if (in_array($action, $this->globalModifyActions, true)) {
             return true;
         }
-        if (in_array($this->controller->action, $this->modifyActions)) {
+        if (in_array($action, array_map('strtolower', $this->modifyActions), true)) {
             return true;
         }
         return false;

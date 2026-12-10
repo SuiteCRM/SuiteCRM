@@ -57,6 +57,11 @@ if (isset($_REQUEST['module'])) {
     $module = clean_string($_REQUEST['module']);
 }
 
-$vcard->loadContact($_REQUEST['contact_id'], $module);
+try {
+    $vcard->loadContact($_REQUEST['contact_id'], $module);
+} catch (RuntimeException $e) {
+    http_response_code(403);
+    die('You do not have access to view this record.');
+}
 
 $vcard->saveVCard();

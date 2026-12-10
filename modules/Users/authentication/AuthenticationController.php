@@ -58,6 +58,37 @@ class AuthenticationController
     public $authController;
 
     /**
+     * Whether password-only API logins are allowed for users with two factor authentication enabled
+     *
+     * @return bool
+     */
+    public static function isInsecureApiAuthAllowed()
+    {
+        return (bool) SugarConfig::getInstance()->get('allow_insecure_api_auth', false);
+    }
+
+    public function isFactorAuthApiLoginBlocked()
+    {
+        if (self::isInsecureApiAuthAllowed()) {
+            return false;
+        }
+
+        if (empty($_SESSION['authenticated_user_id'])) {
+            return false;
+        }
+
+        $user = BeanFactory::newBean('Users');
+        if (!$user->retrieve($_SESSION['authenticated_user_id']) || empty($user->factor_auth)) {
+            return false;
+        }
+
+        $GLOBALS['log']->security('FACTOR AUTH: API login refused for user ' . $user->id . ', two factor authentication is enabled');
+        unset($_SESSION['authenticated_user_id'], $_SESSION['user_factor_authenticated']);
+
+        return true;
+    }
+
+    /**
      * Creates an instance of the authentication controller and loads it
      *
      * @param STRING $type - the authentication Controller

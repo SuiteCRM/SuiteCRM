@@ -98,7 +98,7 @@ class Relationship extends SugarBean
     public static function exists($relationship_name, $db)
     {
         if ($db instanceof DBManager) {
-            $query = "SELECT relationship_name FROM relationships WHERE deleted=0 AND relationship_name = '" . $relationship_name . "'";
+            $query = "SELECT relationship_name FROM relationships WHERE deleted=0 AND relationship_name = '" . $db->quote($relationship_name) . "'";
             $result = $db->query($query, true, 'Error searching relationships table..');
             $row = $db->fetchByAssoc($result);
             if ($row != null) {
@@ -114,7 +114,7 @@ class Relationship extends SugarBean
     public static function delete($relationship_name, $db)
     {
         if ($db instanceof DBManager) {
-            $query = "UPDATE relationships SET deleted=1 WHERE deleted=0 AND relationship_name = '" . $relationship_name . "'";
+            $query = "UPDATE relationships SET deleted=1 WHERE deleted=0 AND relationship_name = '" . $db->quote($relationship_name) . "'";
             $db->query($query, true, " Error updating relationships table for " . $relationship_name);
         } else {
             $GLOBALS['log']->fatal('Invalid Argument: Argument 2 should be a DBManager');
@@ -127,7 +127,7 @@ class Relationship extends SugarBean
         //give it the relationship_name and base module
         //it will return the module name on the other side of the relationship
 
-        $query = "SELECT relationship_name, rhs_module, lhs_module FROM relationships WHERE deleted=0 AND relationship_name = '".$relationship_name."'";
+        $query = "SELECT relationship_name, rhs_module, lhs_module FROM relationships WHERE deleted=0 AND relationship_name = '".$db->quote($relationship_name)."'";
         $result = $db->query($query, true, " Error searching relationships table..");
         $row  =  $db->fetchByAssoc($result);
         if ($row != null) {
@@ -150,7 +150,7 @@ class Relationship extends SugarBean
         //give it the relationship_name and base module
         //it will return the module name on the other side of the relationship
 
-        $query = "SELECT * FROM relationships WHERE deleted=0 AND lhs_module = '".$lhs_module."' AND rhs_module = '".$rhs_module."'";
+        $query = "SELECT * FROM relationships WHERE deleted=0 AND lhs_module = '".$db->quote($lhs_module)."' AND rhs_module = '".$db->quote($rhs_module)."'";
         $result = $db->query($query, true, " Error searching relationships table..");
         $row  =  $db->fetchByAssoc($result);
         if ($row != null) {
@@ -171,13 +171,13 @@ class Relationship extends SugarBean
         $query = "	SELECT * FROM relationships
 					WHERE deleted=0
 					AND (
-					(lhs_module = '".$lhs_module."' AND rhs_module = '".$rhs_module."')
+					(lhs_module = '".$db->quote($lhs_module)."' AND rhs_module = '".$db->quote($rhs_module)."')
 					OR
-					(lhs_module = '".$rhs_module."' AND rhs_module = '".$lhs_module."')
+					(lhs_module = '".$db->quote($rhs_module)."' AND rhs_module = '".$db->quote($lhs_module)."')
 					)
 					";
         if (!empty($type)) {
-            $query .= " AND relationship_type='$type'";
+            $query .= " AND relationship_type='" . $db->quote($type) . "'";
         }
         $result = $db->query($query, true, " Error searching relationships table..");
         $row  =  $db->fetchByAssoc($result);

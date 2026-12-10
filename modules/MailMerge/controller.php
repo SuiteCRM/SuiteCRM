@@ -58,6 +58,15 @@ class MailMergeController extends SugarController
         $this->view = 'ajax';
         //get the module
         $module = !empty($_REQUEST['qModule']) ? $_REQUEST['qModule'] : '';
+
+        // Restrict qModule to the modules the MailMerge UI actually exposes
+        // (Step 2's dropdown) plus the CampaignProspects special-case
+        // already handled below.
+        $allowedMailMergeModules = array('Accounts', 'Cases', 'Contacts', 'Leads', 'Opportunities', 'CampaignProspects');
+        if (!empty($module) && !in_array($module, $allowedMailMergeModules, true)) {
+            $module = '';
+        }
+
         //lowercase module name
         $lmodule = strtolower($module);
         //get the search term
@@ -68,14 +77,15 @@ class MailMergeController extends SugarController
         $offset = !empty($_REQUEST['offset']) ? $_REQUEST['offset'] : 0;
         $response = array();
 
-        if (!empty($module)) {
+        if (!empty($module) && ($module === 'CampaignProspects' || isset($beanList[$module]))) {
             $where = '';
             $deleted = '0';
             $using_cp = false;
+            $aclModule = $module;
 
             if (!empty($term)) {
                 if ($module == 'Contacts' || $module == 'Leads') {
-                    $where = $lmodule.".first_name like '%".$term."%' OR ".$lmodule.".last_name like '%".$term."%'";
+                    $where = '(' . $lmodule.".first_name like '%".$term."%' OR ".$lmodule.".last_name like '%".$term."%')";
                     $order_by = $lmodule.".last_name";
                 } else {
                     $where = $lmodule.".name like '".$term."%'";
@@ -88,15 +98,23 @@ class MailMergeController extends SugarController
                 //in the case of Campaigns we need to use the related module
                 $relModule = !empty($_REQUEST['rel_module']) ? $_REQUEST['rel_module'] : null;
                 $lmodule = strtolower($relModule);
+                $aclModule = $relModule;
 
                 if (isset($beanList[$relModule])) {
                     $campaignWhere = $_SESSION['MAILMERGE_WHERE'];
-                    $where = $lmodule . ".first_name like '%" . $term . "%' OR " . $lmodule . ".last_name like '%" . $term . "%'";
+                    $where = '(' . $lmodule . ".first_name like '%" . $term . "%' OR " . $lmodule . ".last_name like '%" . $term . "%')";
                     if ($campaignWhere) {
                         $where .= ' AND ' . $campaignWhere;
                     }
                     $where .= ' AND related_type = #' . $lmodule . '#';
                 }
+            }
+
+            if (empty($aclModule) || !isset($beanList[$aclModule])
+                || !ACLController::checkAccess($aclModule, 'list', true)) {
+                $json = getJSONobj();
+                print $json->encode($response, true);
+                return;
             }
 
             $seed = SugarModule::get($module)->loadBean();
@@ -113,6 +131,9 @@ class MailMergeController extends SugarController
 
             $output_list = array();
             foreach ($list as $value) {
+                if (!$using_cp && !$value->ACLAccess('view')) {
+                    continue;
+                }
                 $output_list[] = get_return_value($value, $module);
             }
 

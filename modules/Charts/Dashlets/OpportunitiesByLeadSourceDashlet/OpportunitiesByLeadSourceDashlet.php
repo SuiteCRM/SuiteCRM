@@ -254,17 +254,46 @@ EOD;
      */
     protected function constructQuery()
     {
+        global $db;
+
         $query = "SELECT lead_source,sum(amount_usdollar/1000) as total,count(*) as opp_count ".
             "FROM opportunities ";
         $query .= "WHERE opportunities.deleted=0 ";
+
         if (isset($this->pbls_ids) && count($this->pbls_ids) > 0) {
-            $query .= "AND opportunities.assigned_user_id IN ('".implode("','", $this->pbls_ids)."') ";
+            $validUserIds = array_keys(get_user_array(false));
+            $safeIds = array_map(
+                static function ($id) use ($db) {
+                    return $db->quote((string) $id);
+                },
+                array_intersect($this->pbls_ids, $validUserIds)
+            );
+            if (!empty($safeIds)) {
+                $query .= "AND opportunities.assigned_user_id IN ('".implode("','", $safeIds)."') ";
+            }
         }
+
         if (isset($this->pbls_lead_sources) && count($this->pbls_lead_sources) > 0) {
-            $query .= "AND opportunities.lead_source IN ('".implode("','", $this->pbls_lead_sources)."') ";
+            $validLeadSources = array_keys($GLOBALS['app_list_strings']['lead_source_dom']);
+            $safeLeadSources = array_map(
+                static function ($ls) use ($db) {
+                    return $db->quote((string) $ls);
+                },
+                array_intersect($this->pbls_lead_sources, $validLeadSources)
+            );
+            if (!empty($safeLeadSources)) {
+                $query .= "AND opportunities.lead_source IN ('".implode("','", $safeLeadSources)."') ";
+            } else {
+                $query .= "AND opportunities.lead_source IN ('".implode("','", array_map(static function ($ls) use ($db) {
+                    return $db->quote((string) $ls);
+                }, array_keys($GLOBALS['app_list_strings']['lead_source_dom'])))."') ";
+            }
         } else {
-            $query .= "AND opportunities.lead_source IN ('".implode("','", array_keys($GLOBALS['app_list_strings']['lead_source_dom']))."') ";
+            $query .= "AND opportunities.lead_source IN ('".implode("','", array_map(static function ($ls) use ($db) {
+                return $db->quote((string) $ls);
+            }, array_keys($GLOBALS['app_list_strings']['lead_source_dom'])))."') ";
         }
+
         $query .= "GROUP BY lead_source ORDER BY total DESC";
 
         return $query;

@@ -67,6 +67,14 @@ class JsonRPCServerCalls
         $record = $params[0]['record'];
 
         $focus = BeanFactory::getBean($module, $record);
+        if (!$focus || empty($focus->id) || !$this->isModuleAllowed($focus, $module) || !$focus->ACLAccess('DetailView')) {
+            return array(
+                'id' => $request_id,
+                'result' => array(
+                    'status' => 'failure',
+                )
+            );
+        }
         $focus->retrieve($record);
 
         // to get a simplified version of the SugarBean
@@ -123,6 +131,9 @@ class JsonRPCServerCalls
 
         foreach ($args['modules'] as $module) {
             $focus = BeanFactory::getBean($module);
+            if (!$focus || !$this->isModuleAllowed($focus, $module, $args['conditions'] ?? array())) {
+                continue;
+            }
 
             $query_orderby = '';
             if (!empty($args['order'])) {
@@ -143,7 +154,11 @@ class JsonRPCServerCalls
                 $args['field_list'] = $jsonConfig->listFilter($module, $args['field_list']);
             }
 
-            $query_where = $jsonServerUtils->constructWhere($args, $focus->table_name, $module);
+            $whereArgs = $args;
+            if (!$focus->bean_implements('ACL')) {
+                $whereArgs['group'] = 'and';
+            }
+            $query_where = $jsonServerUtils->constructWhere($whereArgs, $focus->table_name, $module);
             $list_arr = array();
             if ($focus->ACLAccess('ListView', true)) {
                 $focus->ungreedy_count = false;
@@ -193,5 +208,28 @@ class JsonRPCServerCalls
         $response['result'] = array('list' => $list_arr);
 
         return $response;
+    }
+
+    private function isModuleAllowed($focus, $module, $conditions = array())
+    {
+        if ($focus->bean_implements('ACL')) {
+            return true;
+        }
+
+        return $module === 'DocumentRevisions' && $this->canViewParentDocument($conditions);
+    }
+
+    private function canViewParentDocument($conditions)
+    {
+        foreach ((array) $conditions as $condition) {
+            $value = (string) ($condition['value'] ?? '');
+            if (($condition['name'] ?? '') === 'document_id' && is_guid($value)) {
+                $document = BeanFactory::getBean('Documents', $value);
+
+                return !empty($document->id) && $document->ACLAccess('DetailView');
+            }
+        }
+
+        return false;
     }
 }

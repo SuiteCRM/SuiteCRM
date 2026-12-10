@@ -50,17 +50,18 @@ if (!isset($_REQUEST['record'])) {
 $focus = BeanFactory::newBean('Campaigns');
 $focus->retrieve($_REQUEST['record']);
 
+if (empty($focus->id) || !$focus->ACLAccess('Delete')) {
+    ACLController::displayNoAccess(true);
+    sugar_cleanup(true);
+}
+
 if (isset($_REQUEST['mode']) && $_REQUEST['mode']=='Test') {
     //deletes all data associated with the test run.
     require_once('modules/Campaigns/DeleteTestCampaigns.php');
     $deleteTest = new DeleteTestCampaigns();
     $deleteTest->deleteTestRecords($focus);
 } else {
-    if (!$focus->ACLAccess('Delete')) {
-        ACLController::displayNoAccess(true);
-        sugar_cleanup(true);
-    }
-    $focus->mark_deleted($_REQUEST['record']);
+    $focus->mark_deleted($focus->id);
 }
 
 $return_id=!empty($_REQUEST['return_id'])?$_REQUEST['return_id']:$focus->id;

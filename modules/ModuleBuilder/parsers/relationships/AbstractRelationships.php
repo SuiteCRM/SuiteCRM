@@ -284,6 +284,11 @@ class AbstractRelationships
             $basename = strtolower($definition [ 'lhs_module' ] . '_' . $definition [ 'rhs_module' ]) ;
         }
 
+        $basename = preg_replace('/[^A-Za-z0-9_]/', '', (string) $basename);
+        if ($basename === '') {
+            throw new RuntimeException('Invalid relationship name.');
+        }
+
         // Bug #49024 : Relationships Created in Earlier Versions Cause Conflicts and AJAX Errors After Upgrade
         // ...all custom relationships created via Studio should always have a numeric identifier attached.
         if ($this instanceof DeployedRelationships) {

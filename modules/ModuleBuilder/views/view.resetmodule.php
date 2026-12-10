@@ -70,6 +70,10 @@ class ViewResetmodule extends SugarView
 
     public function display()
     {
+        if (!isAllowedModuleName((string) ($_REQUEST['view_module'] ?? ''))) {
+            $GLOBALS['log']->security('Attempt to use invalid module name in Reset Module: ' . ($_REQUEST['view_module'] ?? ''));
+            throw new InvalidArgumentException('Invalid module name');
+        }
         $moduleName = $this->module = $_REQUEST['view_module'];
         if (isset($_REQUEST['handle']) && $_REQUEST['handle'] == "execute") {
             return $this->handleSave();

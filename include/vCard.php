@@ -64,6 +64,11 @@ class vCard
         require_once($GLOBALS['beanFiles'][$GLOBALS['beanList'][$module]]);
         $contact = new $GLOBALS['beanList'][$module]();
         $contact->retrieve($contactid);
+
+        if (empty($contact->id) || !$contact->ACLAccess('view')) {
+            throw new RuntimeException('Not authorized to view the requested record.');
+        }
+
         // cn: bug 8504 - CF/LB break Outlook's vCard import
         $bad = array("\n", "\r");
         $good = array("=0A", "=0D");

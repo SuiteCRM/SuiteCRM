@@ -150,6 +150,10 @@ function login($user_auth, $application)
         }
     } // else if
 
+    if ($success && $authController->isFactorAuthApiLoginBlocked()) {
+        $success = false;
+    }
+
     if ($success) {
         session_start();
         global $current_user;
@@ -666,6 +670,9 @@ function set_entry($session, $module_name, $name_value_list)
     }
     foreach ($name_value_list as $value) {
         $GLOBALS['log']->debug($value['name'] . " : " . $value['value']);
+        if (is_protected_web_service_field($value['name'])) {
+            continue;
+        }
         $seed->{$value['name']} = $value['value'];
     }
     if (!$seed->ACLAccess('Save') || ($seed->deleted == 1 && !$seed->ACLAccess('Delete'))) {
@@ -1470,7 +1477,7 @@ function set_relationships($session, $set_relationship_list)
  */
 function handle_set_relationship($set_relationship_value, $session = '')
 {
-    global $beanList, $beanFiles;
+    global $beanList, $beanFiles, $current_user;
     $error = new SoapError();
 
     $module1 = $set_relationship_value['module1'];
@@ -1483,11 +1490,27 @@ function handle_set_relationship($set_relationship_value, $session = '')
 
         return $error->get_soap_array();
     }
+    if (!is_admin($current_user) && ACLController::isPrivilegeGrantingModulePair($module1, $module2)) {
+        $GLOBALS['log']->security('handle_set_relationship - blocked non-admin change to a privilege-granting relationship');
+        $error->set_error('no_access');
+
+        return $error->get_soap_array();
+    }
     $class_name = $beanList[$module1];
     require_once($beanFiles[$class_name]);
     $mod = new $class_name();
     $mod->retrieve($module1_id);
-    if (!$mod->ACLAccess('DetailView')) {
+    if (!$mod->ACLAccess('edit')) {
+        $error->set_error('no_access');
+
+        return $error->get_soap_array();
+    }
+
+    $related_class_name = $beanList[$module2];
+    require_once($beanFiles[$related_class_name]);
+    $related_mod = new $related_class_name();
+    $related_mod->retrieve($module2_id);
+    if (!$related_mod->ACLAccess('view')) {
         $error->set_error('no_access');
 
         return $error->get_soap_array();
@@ -2444,6 +2467,9 @@ function handle_set_entries($module_name, $name_value_lists, $select_fields = fa
         $dataValues = array();
 
         foreach ($name_value_list as $value) {
+            if (is_protected_web_service_field($value['name'])) {
+                continue;
+            }
             $val = $value['value'];
 
             if ($seed->field_name_map[$value['name']]['type'] == 'enum' || $seed->field_name_map[$value['name']]['type'] == 'radioenum') {

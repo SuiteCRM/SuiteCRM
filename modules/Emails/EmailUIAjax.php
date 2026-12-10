@@ -65,7 +65,13 @@ function handleSubs($subs, $email, $json, $user = null)
     }
 
     $GLOBALS['log']->debug("********** EMAIL 2.0 - Asynchronous - at: setFolderViewSelection");
-    $viewFolders = $subs;
+    $viewFolders = is_array($subs) ? $subs : [];
+
+    $isValidator = new SuiteValidator();
+    $viewFolders = array_values(array_filter($viewFolders, static function ($f) use ($isValidator) {
+        return is_string($f) && $isValidator->isValidId($f);
+    }));
+
     $user->setPreference('showFolders', base64_encode(serialize($viewFolders)), '', 'Emails');
     $tree = $email->et->getMailboxNodes(false);
     $return = $tree->generateNodesRaw();
@@ -74,8 +80,8 @@ function handleSubs($subs, $email, $json, $user = null)
 
     $sub = array();
     foreach ($viewFolders as $f) {
-        $query = 'SELECT * FROM folders WHERE folders.id LIKE "' . $f
-            . '" OR folders.parent_folder LIKE "' . $f . '"';
+        $query = 'SELECT * FROM folders WHERE folders.id LIKE ' . $db->quoted($f)
+            . ' OR folders.parent_folder LIKE ' . $db->quoted($f);
         $result = $db->query($query);
         while (($row = $db->fetchByAssoc($result))) {
             $sub[] = $row['id'];
@@ -280,7 +286,11 @@ if (isset($_REQUEST['emailUIAction'])) {
         if (isset($_REQUEST['id'])) {
             require_once("modules/Users/UserSignature.php");
             $us = new UserSignature();
-            $us->mark_deleted($_REQUEST['id']);
+            $us->retrieve($_REQUEST['id']);
+            if (empty($us->id) || (!is_admin($current_user) && $us->user_id !== $current_user->id)) {
+                throw new RuntimeException('Not authorized to delete this signature');
+            }
+            $us->mark_deleted($us->id);
             $signatureArray = $current_user->getSignaturesArray();
             // clean "none"
             foreach ($signatureArray as $k => $v) {
@@ -1303,8 +1313,13 @@ eoq;
                         'outbound_email' => $_REQUEST['outbound_email']
                     );
                 } else {
-                    $oe->delete();
-                    $results = array('is_error' => false, 'error_message' => '');
+                    try {
+                        $oe->delete();
+                        $results = array('is_error' => false, 'error_message' => '');
+                    } catch (RuntimeException $e) {
+                        $GLOBALS['log']->warn($e);
+                        $results = array('is_error' => true, 'error_message' => $e->getMessage());
+                    }
                 }
 
                 $out = $json->encode($results);
@@ -1627,7 +1642,8 @@ eoq;
 
         case "setPreference":
             $GLOBALS['log']->debug("********** EMAIL 2.0 - Asynchronous - at: setPreference");
-            if (isset($_REQUEST['prefName']) && isset($_REQUEST['prefValue'])) {
+            $allowedPrefNames = array('emailSettings', 'signature_default', 'signature_prepend', 'showFolders', 'account_signatures');
+            if (isset($_REQUEST['prefName']) && isset($_REQUEST['prefValue']) && in_array($_REQUEST['prefName'], $allowedPrefNames, true)) {
                 // handle potential JSON encoding
                 if (isset($_REQUEST['decode'])) {
                     $_REQUEST['prefValue'] = $json->decode(from_html($_REQUEST['prefValue']));

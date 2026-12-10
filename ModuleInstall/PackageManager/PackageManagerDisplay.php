@@ -240,32 +240,6 @@ class PackageManagerDisplay
         return $output;
     }
 
-    public function buildLoginPanel($mod_strings, $display_cancel)
-    {
-        $credentials = PackageManager::getCredentials();
-        $output = "<div id='login_panel'><div class='hd'><b>".$mod_strings['HDR_LOGIN_PANEL']."</b></div>";
-        $output .= "<div class='bd'><form><table><tr><td>".$mod_strings['LBL_USERNAME']."</td><td><input type='text' name='login_panel_username' id='login_panel_username' value='".$credentials['username']."'></td><td><a target='blank'>".$mod_strings['LNK_NEW_ACCOUNT']."</a></td>";
-
-        $output .= "</tr><tr><td>".$mod_strings['LBL_PASSWORD']."</td><td><input type='password' name='login_panel_password' id='login_panel_password'></td><td></td>";
-
-        $terms = PackageManager::getTermsAndConditions();
-        $output .= "</tr><tr><td colspan='6' valign='top'><b>".$mod_strings['LBL_TERMS_AND_CONDITIONS']."</b><br><textarea readonly cols=80 rows=8>" . $terms['terms'] . '</textarea></td>';
-        $_SESSION['SugarDepot_TermsVersion'] = (!empty($terms['version']) ? $terms['version'] : '');
-
-        $output .= "</td></tr><tr><td colspan='6'><input class='checkbox' type='checkbox' name='cb_terms' id='cb_terms' onclick='if(this.checked){this.form.panel_login_button.disabled=false;}else{this.form.panel_login_button.disabled=true;}'>".$mod_strings['LBL_ACCEPT_TERMS']."</td></tr><tr>";
-        $output .= "<td align='left'>";
-        $output .= "<input type='button' id='panel_login_button' name='panel_login_button' value='Login' class='button' onClick='PackageManager.authenticate(this.form.login_panel_username.value, this.form.login_panel_password.value, \"\",\"" . $terms['version'] . "\");' disabled>";
-
-        if ($display_cancel) {
-            $output .= "&nbsp;<input type='button' id='panel_cancel_button' value='Cancel' class='button' onClick='PackageManager.showLoginDialog(false);'>";
-        }
-        $output .= "</td><td></td></tr>";
-        $output .= "<tr></td><td></td></tr>";
-        $output .= "</table></div>";
-        $output .= "<div class='ft'></div></form></div>";
-        return $output;
-    }
-
     /**
      *  Build html in order to display the grids relevant for module loader
      *
@@ -315,20 +289,6 @@ class PackageManagerDisplay
     public static function buildTreeView($div_id, $isAlive = true)
     {
         $tree = new Tree($div_id);
-        $nodes = array();
-        if ($isAlive) {
-            $nodes = PackageManager::getCategories('');
-        }
-
-        foreach ($nodes as $arr_node) {
-            $node = new Node($arr_node['id'], $arr_node['label']);
-            $node->dynamicloadfunction = 'PackageManager.loadDataForNodeForPackage';
-            $node->expanded = false;
-            $node->dynamic_load = true;
-            $node->set_property('href', "javascript:PackageManager.catClick('treeview');");
-            $tree->add_node($node);
-            $node->set_property('description', $arr_node['description']);
-        }
         return $tree;
     }
 
@@ -539,30 +499,7 @@ class PackageManagerDisplay
 
     public static function getHeader()
     {
-        global $current_language;
-
-        $mod_strings = return_module_language($current_language, "Administration");
-        $header_text = '';
-        $isAlive = false;
-        $show_login = false;
-        if (!function_exists('curl_init') && $show_login) {
-            $header_text = "<font color='red'><b>".$mod_strings['ERR_ENABLE_CURL']."</b></font>";
-            $show_login = false;
-        } else {
-            $credentials = PackageManager::getCredentials();
-            if (empty($credentials['username']) || empty($credentials['password'])) {
-                //$header_text = "<font color='red'><b>".$mod_strings['ERR_CREDENTIALS_MISSING']."</b></font>";
-            } else {
-                $result = PackageManagerComm::login();
-                if ((is_array($result) && !empty($result['faultcode'])) || $result == false) {
-                    $header_text = "<font color='red'><b>".$result['faultstring']."</b></font>";
-                } else {
-                    $header_text = PackageManager::getPromotion();
-                    $isAlive = true;
-                }
-            }
-        }
-        return array('text' => $header_text, 'isAlive' => $isAlive, 'show_login' => $show_login);
+        return array('text' => '', 'isAlive' => false, 'show_login' => false);
     }
 
     public function buildInstallGrid($view)

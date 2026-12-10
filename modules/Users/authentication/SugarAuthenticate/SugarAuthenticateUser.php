@@ -53,6 +53,7 @@ include_once get_custom_file_if_exists('modules/Users/authentication/SugarAuthen
 #[\AllowDynamicProperties]
 class SugarAuthenticateUser
 {
+    public const FACTOR_MAX_FAILED_ATTEMPTS = 5;
 
     /**
      * Does the actual authentication of the user and returns an id that will be used
@@ -180,7 +181,7 @@ class SugarAuthenticateUser
     public function isUserFactorTokenReceived()
     {
         $ret = false;
-        if (isset($_REQUEST['factor_token'])) {
+        if (!empty($_REQUEST['factor_token'])) {
             $ret = true;
         }
         return $ret;
@@ -188,12 +189,27 @@ class SugarAuthenticateUser
 
     public function factorAuthenticateCheck()
     {
-        if ($_SESSION['user_factor_authenticated'] || $_REQUEST['factor_token'] == $_SESSION['factor_token']) {
+        if (
+            $_SESSION['user_factor_authenticated']
+            || (
+                $this->isFactorTokenSent()
+                && isset($_REQUEST['factor_token'])
+                && is_string($_REQUEST['factor_token'])
+                && hash_equals((string) $_SESSION['factor_token'], $_REQUEST['factor_token'])
+            )
+        ) {
+            unset($_SESSION['factor_failed_attempts']);
             $_SESSION['user_factor_authenticated'] = true;
         } else {
+            $_SESSION['factor_failed_attempts'] = (int) ($_SESSION['factor_failed_attempts'] ?? 0) + 1;
             $_SESSION['user_factor_authenticated'] = false;
         }
         return $_SESSION['user_factor_authenticated'];
+    }
+
+    public function isFactorAttemptLimitReached()
+    {
+        return (int) ($_SESSION['factor_failed_attempts'] ?? 0) >= self::FACTOR_MAX_FAILED_ATTEMPTS;
     }
 
     /**

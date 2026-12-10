@@ -2313,7 +2313,7 @@ EOQ;
 
         // Create random characters for the ones that doesnt have requirements
         for ($i = 0; $i < $length - $condition; $i++) {  // loop and create password
-            $password = $password . substr($charBKT, mt_rand() % strlen($charBKT), 1);
+            $password .= $charBKT[random_int(0, strlen($charBKT) - 1)];
         }
 
         return $password;

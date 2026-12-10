@@ -101,26 +101,35 @@ function get_user_disallowed_modules($user_id, &$allowed)
 // grabs client ip address and returns its value
 function query_client_ip()
 {
-    if (!empty($GLOBALS['sugar_config']['ip_variable']) && !empty($_SERVER[$GLOBALS['sugar_config']['ip_variable']])) {
-        return $_SERVER[$GLOBALS['sugar_config']['ip_variable']];
-    } elseif (isset($_SERVER['HTTP_CLIENT_IP'])) {
-        return $_SERVER['HTTP_CLIENT_IP'];
-    } elseif (isset($_SERVER['HTTP_X_FORWARDED_FOR'])) {
-        return $_SERVER['HTTP_X_FORWARDED_FOR'];
-    } elseif (isset($_SERVER['HTTP_X_FORWARDED'])) {
-        return $_SERVER['HTTP_X_FORWARDED'];
-    } elseif (isset($_SERVER['HTTP_FORWARDED_FOR'])) {
-        return $_SERVER['HTTP_FORWARDED_FOR'];
-    } elseif (isset($_SERVER['HTTP_FORWARDED'])) {
-        return $_SERVER['HTTP_FORWARDED'];
-    } elseif (isset($_SERVER['HTTP_FROM'])) {
-        return $_SERVER['HTTP_FROM'];
-    } elseif (isset($_SERVER['REMOTE_ADDR'])) {
-        return $_SERVER['REMOTE_ADDR'];
-    } else {
-        $GLOBALS['log']->warn('query_client_ip(): Unable to detect the IP address of the client.');
-        return null;
+    $remoteAddr = $_SERVER['REMOTE_ADDR'] ?? null;
+
+    $trustedProxies = $GLOBALS['sugar_config']['trusted_proxy_ips'] ?? array();
+    $fromTrustedProxy = !empty($remoteAddr) && in_array($remoteAddr, $trustedProxies, true);
+
+    if ($fromTrustedProxy) {
+        if (!empty($GLOBALS['sugar_config']['ip_variable']) && !empty($_SERVER[$GLOBALS['sugar_config']['ip_variable']])) {
+            return trim(explode(',', $_SERVER[$GLOBALS['sugar_config']['ip_variable']])[0]);
+        } elseif (isset($_SERVER['HTTP_CLIENT_IP'])) {
+            return trim(explode(',', $_SERVER['HTTP_CLIENT_IP'])[0]);
+        } elseif (isset($_SERVER['HTTP_X_FORWARDED_FOR'])) {
+            return trim(explode(',', $_SERVER['HTTP_X_FORWARDED_FOR'])[0]);
+        } elseif (isset($_SERVER['HTTP_X_FORWARDED'])) {
+            return trim(explode(',', $_SERVER['HTTP_X_FORWARDED'])[0]);
+        } elseif (isset($_SERVER['HTTP_FORWARDED_FOR'])) {
+            return trim(explode(',', $_SERVER['HTTP_FORWARDED_FOR'])[0]);
+        } elseif (isset($_SERVER['HTTP_FORWARDED'])) {
+            return trim(explode(',', $_SERVER['HTTP_FORWARDED'])[0]);
+        } elseif (isset($_SERVER['HTTP_FROM'])) {
+            return trim(explode(',', $_SERVER['HTTP_FROM'])[0]);
+        }
     }
+
+    if (!empty($remoteAddr)) {
+        return $remoteAddr;
+    }
+
+    $GLOBALS['log']->warn('query_client_ip(): Unable to detect the IP address of the client.');
+    return null;
 }
 
 // sets value to key value

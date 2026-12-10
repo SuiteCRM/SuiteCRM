@@ -407,7 +407,7 @@ class file_utilsTest extends SuitePHPUnitFrameworkTestCase
         $file = 'test.txt';
         $vfs = $this->rootFs;
         if ($vfs->hasChild($file) != true) {
-            write_array_to_file('', '', $dir . '/' . $file);
+            write_array_to_file('test', '', $dir . '/' . $file);
         }
 
         //test with empty file names

@@ -55,6 +55,13 @@ require_once 'include/formbase.php';
 
 $focus = BeanFactory::newBean($_REQUEST['module']);
 
+$prospectList = !empty($_REQUEST['prospect_list']) && is_string($_REQUEST['prospect_list'])
+    ? BeanFactory::getBean('ProspectLists', $_REQUEST['prospect_list']) : null;
+if (empty($prospectList->id) || !$prospectList->ACLAccess('edit')) {
+    ACLController::displayNoAccess(true);
+    sugar_cleanup(true);
+}
+
 $uids = array();
 if ($_REQUEST['select_entire_list'] == '1') {
     $order_by = '';
@@ -93,9 +100,15 @@ foreach ($focus->get_linked_fields() as $field => $def) {
 if (!empty($relationship)) {
     foreach ($uids as $id) {
         $focus->retrieve($id);
+        if (empty($focus->id) || !$focus->ACLAccess('view')) {
+            continue;
+        }
         if (!empty($_REQUEST['do_contacts'])) {
             $contacts = $focus->get_linked_beans('contacts', 'Contacts3');
             foreach ($contacts as $contact) {
+                if (!$contact->ACLAccess('view')) {
+                    continue;
+                }
                 $contact->load_relationship('prospect_lists');
                 $contact->prospect_lists->add($_REQUEST['prospect_list']);
             }

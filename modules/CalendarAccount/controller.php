@@ -110,6 +110,18 @@ class CalendarAccountController extends SugarController
 
         $source = $_REQUEST['source'] ?? '';
 
+        $existingAccountId = $_REQUEST['calendar_account_id'] ?? '';
+        $existingAccount = !empty($existingAccountId) ? BeanFactory::getBean('CalendarAccount', $existingAccountId) : null;
+        $hasAccess = ACLController::checkAccess('CalendarAccount', 'edit', true);
+        if ($existingAccount && !empty($existingAccount->id)) {
+            $hasAccess = $existingAccount->ACLAccess('edit');
+        }
+        if (!$hasAccess) {
+            $log->warning('[CalendarAccountController] User does not have permission to test a calendar connection');
+            $this->sendJsonResponse(['message' => translate('LBL_NO_ACCESS', 'CalendarAccount'), 'error_code' => 'ACCESS_DENIED'], 403);
+            return;
+        }
+
         try {
             $calendarAccount = $this->setupCalendarAccountFromRequest($source, $_REQUEST);
 
@@ -183,6 +195,13 @@ class CalendarAccountController extends SugarController
         $this->view = 'ajax';
 
         $recordId = $_REQUEST['record'] ?? '';
+
+        $calendarAccount = BeanFactory::getBean('CalendarAccount', $recordId);
+        if ($calendarAccount && !empty($calendarAccount->id) && !$calendarAccount->ACLAccess('edit')) {
+            $log->warning("[CalendarAccountController] User does not have permission to sync account: $recordId");
+            $this->sendJsonResponse(['message' => translate('LBL_NO_ACCESS', 'CalendarAccount'), 'error_code' => 'ACCESS_DENIED'], 403);
+            return;
+        }
 
         try {
             require_once 'include/CalendarSync/CalendarSync.php';

@@ -161,6 +161,9 @@ function write_array_to_file($the_name, $the_array, $the_file, $mode="w", $heade
         $the_string =   "<?php\n" .
                     '// created: ' . date('Y-m-d H:i:s') . "\n";
     }
+    if (!preg_match('/^[A-Za-z_][A-Za-z0-9_]*(\[[A-Za-z0-9_"\']*\])*$/', (string) $the_name)) {
+        throw new RuntimeException('Invalid variable name passed to write_array_to_file().');
+    }
     $the_string .=  "\$$the_name = " .
                     var_export_helper($the_array) .
                     ";";

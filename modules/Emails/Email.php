@@ -820,7 +820,15 @@ class Email extends Basic
         $mod_strings = return_module_language($GLOBALS['current_language'], 'Emails'); //Called from EmailMan as well.
         $mail = new SugarPHPMailer(true);
         $mail->Mailer = strtolower($mail_sendtype);
+        $isAdminCaller = is_admin($current_user);
         if ($mail->Mailer == 'smtp') {
+            if (!$isAdminCaller && !$this->isPublicSmtpDestination((string)$mailserver_url, $port)) {
+                $GLOBALS['log']->security('Blocked non-admin SMTP test to non-public destination');
+                return array(
+                    'status' => false,
+                    'errorMessage' => $app_strings['LBL_EMAIL_ERROR_PREPEND'] . 'SMTP destination not permitted',
+                );
+            }
             $mail->Host = $mailserver_url;
             $mail->Port = $port;
 
@@ -855,14 +863,53 @@ class Email extends Basic
         if (!$mail->Send()) {
             ob_clean();
             $return['status'] = false;
-            $return['errorMessage'] = $app_strings['LBL_EMAIL_ERROR_PREPEND'] . $mail->ErrorInfo;
-            $return['fullSmtpLog'] = $mail->fullSmtpLog;
+            if ($isAdminCaller) {
+                $return['errorMessage'] = $app_strings['LBL_EMAIL_ERROR_PREPEND'] . $mail->ErrorInfo;
+                $return['fullSmtpLog'] = $mail->fullSmtpLog;
+            } else {
+                $return['errorMessage'] = $app_strings['LBL_EMAIL_ERROR_PREPEND'] . 'Unable to send test email';
+            }
             return $return;
         } // if
         $return['status'] = true;
 
         return $return;
     } // fn
+
+    /**
+     * @param string $host
+     * @param mixed $port
+     * @return bool
+     */
+    protected function isPublicSmtpDestination(string $host, $port): bool
+    {
+        $host = trim($host, "[] \t");
+        if ($host === '' || !is_numeric($port) || (int)$port < 1 || (int)$port > 65535) {
+            return false;
+        }
+        $ips = [];
+        if (filter_var($host, FILTER_VALIDATE_IP)) {
+            $ips[] = $host;
+        } else {
+            foreach ((array)@dns_get_record($host, DNS_A | DNS_AAAA) as $record) {
+                $ips[] = $record['ip'] ?? $record['ipv6'] ?? null;
+            }
+        }
+        $ips = array_filter($ips);
+        if (empty($ips)) {
+            return false;
+        }
+        foreach ($ips as $ip) {
+            if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
+                return false;
+            }
+            if (preg_match('/^(::1|::ffff:|fe80:|fc|fd|ff)/i', $ip)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
 
     /**
      * @param $htmlData
@@ -1214,6 +1261,11 @@ class Email extends Basic
                     $doc = BeanFactory::newBean('Documents');
                     $docRev = BeanFactory::newBean('DocumentRevisions');
                     $doc->retrieve($docId);
+                    if (empty($doc->id)
+                        || !ACLController::checkAccess('Documents', 'view', true)
+                        || !$doc->ACLAccess('view')) {
+                        continue;
+                    }
                     $docRev->retrieve($doc->document_revision_id);
 
                     $filename = $docRev->filename;
@@ -2455,6 +2507,11 @@ class Email extends Basic
                 $noteFile = new UploadFile();
 
                 $doc->retrieve($_REQUEST['documentId' . $i]);
+                if (empty($doc->id)
+                    || !ACLController::checkAccess('Documents', 'view', true)
+                    || !$doc->ACLAccess('view')) {
+                    continue;
+                }
                 $docRev->retrieve($doc->document_revision_id);
 
                 $this->saved_attachments[] = $docRev;
@@ -2655,6 +2712,11 @@ class Email extends Basic
                 $noteFile = new UploadFile();
 
                 $doc->retrieve($_REQUEST['documentId' . $i]);
+                if (empty($doc->id)
+                    || !ACLController::checkAccess('Documents', 'view', true)
+                    || !$doc->ACLAccess('view')) {
+                    continue;
+                }
                 $docRev->retrieve($doc->document_revision_id);
 
                 $this->saved_attachments[] = $docRev;
@@ -3365,8 +3427,10 @@ class Email extends Basic
             $query .= "WHERE " . $where_auto;
         }
 
-        if ($order_by != "") {
-            $query .= " ORDER BY $order_by";
+        $validated_order_by = $this->process_order_by($order_by);
+
+        if ($validated_order_by != "") {
+            $query .= " ORDER BY $validated_order_by";
         } else {
             $query .= " ORDER BY date_sent_received DESC";
         }
@@ -4297,6 +4361,7 @@ eoq;
      */
     public function cid2Link($noteId, $noteType)
     {
+        global $sugar_config;
         if (empty($this->description_html)) {
             return;
         }
@@ -4304,6 +4369,13 @@ eoq;
         if (strtolower($type) != 'image') {
             return;
         }
+
+        $allowedImageSubtypes = array_diff(array_map('strtolower', $sugar_config['valid_image_ext'] ?? ['gif', 'png', 'jpg', 'jpeg']), ['svg']);
+        $subtype = strtolower($subtype);
+        if (!in_array($subtype, $allowedImageSubtypes, true)) {
+            return;
+        }
+
         $upload = new UploadFile();
         $this->description_html = preg_replace(
             "#class=\"image\" src=\"cid:$noteId\.(.+?)\"#",
@@ -4311,7 +4383,7 @@ eoq;
             $this->description_html
         );
         // ensure the image is in the cache
-        $imgfilename = sugar_cached("images/") . "$noteId." . strtolower($subtype);
+        $imgfilename = sugar_cached("images/") . "$noteId." . $subtype;
         $src = "upload://$noteId";
         if (!file_exists($imgfilename) && file_exists($src)) {
             copy($src, $imgfilename);

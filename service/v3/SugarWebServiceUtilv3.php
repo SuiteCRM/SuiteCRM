@@ -107,6 +107,9 @@ class SugarWebServiceUtilv3 extends SoapHelperWebServices
                 $related_beans = order_beans($related_beans, $order_by);
             }
             foreach ($related_beans as $id => $bean) {
+                if (!$bean->ACLAccess('view') || !$bean->ACLAccess('list')) {
+                    continue;
+                }
                 if (empty($filterFields) && !empty($link_module_fields)) {
                     $filterFields = $this->filter_fields($bean, $link_module_fields);
                 }

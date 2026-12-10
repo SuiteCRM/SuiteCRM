@@ -286,15 +286,17 @@ class CalendarAccount extends Basic
      */
     public function isOwner($user_id): bool
     {
-        if (!isset($this->id)  || $this->id === "[SELECT_ID_LIST]") {
+        if ($this->id === "[SELECT_ID_LIST]") {
             return true;
         }
 
-        if (!empty($this->calendar_user_id) && $this->calendar_user_id === $user_id) {
-            return true;
+        if (empty($this->id)) {
+            return empty($this->calendar_user_id) || (string)$this->calendar_user_id === (string)$user_id;
         }
 
-        return false;
+        $ownerId = !empty($this->fetched_row['calendar_user_id']) ? $this->fetched_row['calendar_user_id'] : $this->calendar_user_id;
+
+        return !empty($ownerId) && (string)$ownerId === (string)$user_id;
     }
 
     /**

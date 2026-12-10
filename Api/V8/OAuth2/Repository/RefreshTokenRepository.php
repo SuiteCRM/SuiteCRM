@@ -90,4 +90,17 @@ class RefreshTokenRepository implements RefreshTokenRepositoryInterface
 
         return false;
     }
+
+    public function isRefreshTokenBoundToClaims($tokenId, $userId, $clientId, $accessTokenId)
+    {
+        $token = $this->beanManager->newBeanSafe(\OAuth2Tokens::class);
+        $token->retrieve_by_string_fields(
+            ['refresh_token' => $tokenId]
+        );
+
+        return $token->id !== null
+            && (string) $token->assigned_user_id === (string) $userId
+            && (string) $token->client === (string) $clientId
+            && (string) $token->access_token === (string) $accessTokenId;
+    }
 }

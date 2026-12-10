@@ -77,6 +77,12 @@ class EmailsViewCompose extends ViewEdit
     public function preDisplay()
     {
         global $current_user, $mod_strings, $log;
+
+        if (!empty($this->bean->id) && !$this->bean->ACLAccess('view')) {
+            ACLController::displayNoAccess(true);
+            sugar_cleanup(true);
+        }
+
         $metadataFile = $this->getMetaDataFile();
         $this->ev = $this->getEditView();
         $this->ev->ss =& $this->ss;

@@ -78,8 +78,10 @@ function populateFromPost($prefix, &$focus, $skipRetrieve = false, $checkACL = f
 {
     global $current_user;
 
+    $idValidator = new \SuiteCRM\Utility\SuiteValidator();
+
     /* BEGIN - SECURITY GROUPS */
-    if(!empty($_REQUEST['dup_checked']) && !empty($_REQUEST[$prefix.'id']))
+    if(!empty($_REQUEST['dup_checked']) && !empty($_REQUEST[$prefix.'id']) && $idValidator->isValidId($_REQUEST[$prefix.'id']))
     {
         $focus->new_with_id = true;
     }
@@ -94,7 +96,7 @@ function populateFromPost($prefix, &$focus, $skipRetrieve = false, $checkACL = f
         ($_POST['assigned_user_id'] != $current_user->id)) {
         $GLOBALS['check_notify'] = true;
     }
-    if (isset($_POST['dup_checked']) && $_POST['dup_checked'] && isset($_POST['id']) && $_POST['id'] != '') {
+    if (isset($_POST['dup_checked']) && $_POST['dup_checked'] && isset($_POST['id']) && $_POST['id'] != '' && $idValidator->isValidId($_POST['id'])) {
         $focus->new_with_id = true;
     }
     require_once('include/SugarFields/SugarFieldHandler.php');
@@ -176,13 +178,18 @@ function add_hidden_elements($key, $value)
 {
     $elements = '';
 
+    $safeKey = htmlspecialchars((string) $key, ENT_QUOTES, 'UTF-8');
+
     // if it's an array, we need to loop into the array and use square brackets []
     if (is_array($value)) {
         foreach ($value as $k=>$v) {
-            $elements .= "<input type='hidden' name='$key"."[$k]' value='$v'>\n";
+            $safeK = htmlspecialchars((string) $k, ENT_QUOTES, 'UTF-8');
+            $safeV = htmlspecialchars((string) $v, ENT_QUOTES, 'UTF-8');
+            $elements .= "<input type='hidden' name='$safeKey"."[$safeK]' value='$safeV'>\n";
         }
     } else {
-        $elements = "<input type='hidden' name='$key' value='$value'>\n";
+        $safeValue = htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
+        $elements = "<input type='hidden' name='$safeKey' value='$safeValue'>\n";
     }
 
     return $elements;
@@ -228,7 +235,9 @@ function getGetToForm($ignore='', $usePostAsAuthority = false)
         }
         if ($key != $ignore) {
             if (!$usePostAsAuthority || !isset($_POST[$key])) {
-                $fields.= "<input type='hidden' name='$key' value='$value'>";
+                $safeKey = htmlspecialchars((string) $key, ENT_QUOTES, 'UTF-8');
+                $safeValue = htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
+                $fields.= "<input type='hidden' name='$safeKey' value='$safeValue'>";
             }
         }
     }
@@ -243,7 +252,7 @@ function getAnyToForm($ignore='', $usePostAsAuthority = false)
 
 function handleRedirect($return_id='', $return_module='', $additionalFlags = false)
 {
-    if (isset($_REQUEST['return_url']) && $_REQUEST['return_url'] != "") {
+    if (isset($_REQUEST['return_url']) && $_REQUEST['return_url'] != "" && isSafeReturnUrl($_REQUEST['return_url'])) {
         header("Location: ". $_REQUEST['return_url']);
         exit;
     }

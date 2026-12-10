@@ -38,6 +38,10 @@
     //Setting values in Quotes
     $quote = BeanFactory::newBean('AOS_Quotes');
     $quote->retrieve($_REQUEST['record']);
+    if (empty($quote->id) || !$quote->ACLAccess('view') || !$quote->ACLAccess('edit')) {
+        ACLController::displayNoAccess();
+        die;
+    }
     $quote->invoice_status = 'Invoiced';
     $quote->total_amt = format_number($quote->total_amt);
     $quote->discount_amount = format_number($quote->discount_amount);

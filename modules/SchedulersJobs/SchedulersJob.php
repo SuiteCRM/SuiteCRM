@@ -159,10 +159,17 @@ class SchedulersJob extends Basic
      */
     public function fireUrl($job, $timeout=30)
     {
+        if (validate_external_host((string) $job) === false) {
+            $GLOBALS['log']->security("SchedulersJob::fireUrl() blocked disallowed target host: $job");
+            return false;
+        }
+
         // TODO: figure out what error is thrown when no more apache instances can be spun off
         // cURL inits
         $ch = curl_init();
         curl_setopt($ch, CURLOPT_URL, $job); // set url
+        curl_setopt($ch, CURLOPT_PROTOCOLS, CURLPROTO_HTTP | CURLPROTO_HTTPS);
+        curl_setopt($ch, CURLOPT_REDIR_PROTOCOLS, CURLPROTO_HTTP | CURLPROTO_HTTPS);
         curl_setopt($ch, CURLOPT_FAILONERROR, true); // silent failure (code >300);
         curl_setopt($ch, CURLOPT_FOLLOWLOCATION, true); // do not follow location(); inits - we always use the current
         curl_setopt($ch, CURLOPT_FORBID_REUSE, 1);

@@ -137,6 +137,11 @@ if (!empty($_REQUEST['auth_type'])) {
 
 if (!empty($_REQUEST['connection_string'])) {
     $ie->connection_string = $_REQUEST['connection_string'];
+    if (!$ie->isConnectionStringTargetAllowed($ie->connection_string)) {
+        $ie->connection_string = '';
+        $popupBoolean = false;
+        $msg = $mod_strings['ERR_INVALID_PORT'] ?? 'Invalid port';
+    }
 }
 
 $ie->mailbox        = 'INBOX';

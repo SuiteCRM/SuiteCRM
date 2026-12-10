@@ -51,12 +51,13 @@ class ConnectorsController extends SugarController
 {
     public $admin_actions = array('ConnectorSettings', 'DisplayProperties', 'MappingProperties', 'ModifyMapping', 'ModifyDisplay', 'ModifyProperties',
                                'ModifySearch', 'SearchProperties', 'SourceProperties',
-                               'SavedModifyDisplay', 'SaveModifyProperties', 'SaveModifySearch', 'RunTest');
+                               'SaveModifyDisplay', 'SaveModifyMapping', 'SaveModifyProperties', 'SaveModifySearch', 'RunTest',
+                               'GetSearchForm', 'RetrieveSourceDetails');
 
 
     public function process()
     {
-        if (!is_admin($GLOBALS['current_user']) && in_array($this->action, $this->admin_actions)) {
+        if (!is_admin($GLOBALS['current_user']) && in_array(strtolower((string) $this->action), array_map('strtolower', $this->admin_actions), true)) {
             $this->hasAccess = false;
         }
         parent::process();

@@ -99,6 +99,9 @@ class SugarWebServiceUtilv4_1 extends SugarWebServiceUtilv4
         if (!isset($_SESSION['avail_modules'])) {
             $_SESSION['avail_modules'] = get_user_module_list($user);
         }
+        if (!is_admin($user) && in_array($module_name, array('ACLRoles', 'ACLActions'), true)) {
+            return false;
+        }
         if (isset($_SESSION['avail_modules'][$module_name])) {
             if ($action == 'write' && $_SESSION['avail_modules'][$module_name] == 'read_only') {
                 if (is_admin($user)) {
@@ -155,6 +158,9 @@ class SugarWebServiceUtilv4_1 extends SugarWebServiceUtilv4
             $list = array();
             $filterFields = array();
             foreach ($related_beans as $id => $bean) {
+                if (!$bean->ACLAccess('view') || !$bean->ACLAccess('list')) {
+                    continue;
+                }
                 if (empty($filterFields) && !empty($link_module_fields)) {
                     $filterFields = $this->filter_fields($bean, $link_module_fields);
                 }

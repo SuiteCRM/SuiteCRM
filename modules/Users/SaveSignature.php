@@ -44,6 +44,9 @@ global $current_user;
 $us = new UserSignature();
 if (isset($_REQUEST['record']) && !empty($_REQUEST['record'])) {
     $us->retrieve($_REQUEST['record']);
+    if (!is_admin($current_user) && $us->user_id !== $current_user->id) {
+        throw new RuntimeException('Not authorized to modify this signature');
+    }
 } else {
     $us->id = create_guid();
     $us->new_with_id = true;
@@ -52,8 +55,12 @@ if (isset($_REQUEST['record']) && !empty($_REQUEST['record'])) {
 $us->name = $_REQUEST['name'];
 $us->signature = strip_tags(br2nl(from_html($_REQUEST['description'])));
 $us->signature_html = $_REQUEST['description'];
-if (empty($us->user_id) && isset($_REQUEST['the_user_id'])) {
-    $us->user_id = $_REQUEST['the_user_id'];
+if (empty($us->user_id)) {
+    if (!empty($_REQUEST['the_user_id']) && is_admin($current_user)) {
+        $us->user_id = $_REQUEST['the_user_id'];
+    } else {
+        $us->user_id = $current_user->id;
+    }
 }
 $us->save();
 

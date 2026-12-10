@@ -477,11 +477,26 @@ class SugarWebServiceImpl
             }
         }
 
+        // Fields that a SchedulersJobs record's own vardefs mark system-managed
+        // (readonly in the UI), but that this write path never enforced -
+        // letting any WebService caller set them to trigger job execution
+        // against an attacker-chosen target.
+        $systemManagedFields = [
+            'SchedulersJobs' => ['status'],
+        ];
+        $deniedFields = $systemManagedFields[$module_name] ?? [];
+
         foreach ($name_value_list as $name=>$value) {
             if ($module_name == 'Users' && !empty($seed->id) && ($seed->id != $current_user->id) && $name == 'user_hash') {
                 continue;
             }
             if (!empty($seed->field_name_map[$name]['sensitive'])) {
+                continue;
+            }
+            if (in_array($name, $deniedFields, true)) {
+                continue;
+            }
+            if (is_protected_web_service_field(is_array($value) ? $value['name'] : $name)) {
                 continue;
             }
             if (!is_array($value)) {
@@ -588,6 +603,10 @@ class SugarWebServiceImpl
                 $success = true;
             } // if
         } // else if
+
+    if ($success && $authController->isFactorAuthApiLoginBlocked()) {
+        $success = false;
+    }
 
     if ($success) {
         session_start();
@@ -773,15 +792,27 @@ class SugarWebServiceImpl
     {
         $GLOBALS['log']->info('Begin: SugarWebServiceImpl->set_note_attachment');
         $error = new SoapError();
-        $module_name = '';
-        $module_access = '';
-        $module_id = '';
+        if (!self::$helperObject->checkSessionAndModuleAccess($session, 'invalid_session', 'Notes', 'write', 'no_access', $error)) {
+            $GLOBALS['log']->info('End: SugarWebServiceImpl->set_note_attachment');
+            return;
+        } // if
+
         if (!empty($note['related_module_id']) && !empty($note['related_module_name'])) {
-            $module_name = $note['related_module_name'];
-            $module_id = $note['related_module_id'];
-            $module_access = 'read';
+            if (!self::$helperObject->checkSessionAndModuleAccess($session, 'invalid_session', $note['related_module_name'], 'read', 'no_access', $error)) {
+                $GLOBALS['log']->info('End: SugarWebServiceImpl->set_note_attachment');
+                return;
+            } // if
         }
-        if (!self::$helperObject->checkSessionAndModuleAccess($session, 'invalid_session', $module_name, $module_access, 'no_access', $error)) {
+
+        if (empty($note['id'])) {
+            $error->set_error('no_records');
+            self::$helperObject->setFaultObject($error);
+            $GLOBALS['log']->info('End: SugarWebServiceImpl->set_note_attachment');
+            return;
+        }
+
+        $targetNote = BeanFactory::getBean('Notes', $note['id']);
+        if (!self::$helperObject->checkACLAccess($targetNote, 'EditView', $error, 'no_access')) {
             $GLOBALS['log']->info('End: SugarWebServiceImpl->set_note_attachment');
             return;
         } // if
@@ -850,7 +881,20 @@ class SugarWebServiceImpl
     {
         $GLOBALS['log']->info('Begin: SugarWebServiceImpl->set_document_revision');
         $error = new SoapError();
-        if (!self::$helperObject->checkSessionAndModuleAccess($session, 'invalid_session', '', '', '', $error)) {
+        if (!self::$helperObject->checkSessionAndModuleAccess($session, 'invalid_session', 'Documents', 'edit', 'no_access', $error)) {
+            $GLOBALS['log']->info('End: SugarWebServiceImpl->set_document_revision');
+            return;
+        } // if
+
+        if (empty($document_revision['id'])) {
+            $error->set_error('no_records');
+            self::$helperObject->setFaultObject($error);
+            $GLOBALS['log']->info('End: SugarWebServiceImpl->set_document_revision');
+            return;
+        }
+
+        $document = BeanFactory::getBean('Documents', $document_revision['id']);
+        if (!self::$helperObject->checkACLAccess($document, 'EditView', $error, 'no_access')) {
             $GLOBALS['log']->info('End: SugarWebServiceImpl->set_document_revision');
             return;
         } // if
@@ -880,7 +924,7 @@ class SugarWebServiceImpl
         global $sugar_config;
 
         $error = new SoapError();
-        if (!self::$helperObject->checkSessionAndModuleAccess($session, 'invalid_session', '', '', '', $error)) {
+        if (!self::$helperObject->checkSessionAndModuleAccess($session, 'invalid_session', 'Documents', 'view', 'no_access', $error)) {
             $GLOBALS['log']->info('End: SugarWebServiceImpl->get_document_revision');
             return;
         } // if
@@ -888,6 +932,20 @@ class SugarWebServiceImpl
         require_once('modules/DocumentRevisions/DocumentRevision.php');
         $dr = BeanFactory::newBean('DocumentRevisions');
         $dr->retrieve($id);
+
+        if (empty($dr->id) || empty($dr->document_id)) {
+            $error->set_error('no_records');
+            self::$helperObject->setFaultObject($error);
+            $GLOBALS['log']->info('End: SugarWebServiceImpl->get_document_revision');
+            return;
+        }
+
+        $document = BeanFactory::getBean('Documents', $dr->document_id);
+        if (!self::$helperObject->checkACLAccess($document, 'DetailView', $error, 'no_access')) {
+            $GLOBALS['log']->info('End: SugarWebServiceImpl->get_document_revision');
+            return;
+        } // if
+
         if (!empty($dr->filename)) {
             $filename = "upload://{$dr->id}";
             if (filesize($filename) > 0) {
@@ -969,16 +1027,12 @@ class SugarWebServiceImpl
                 require_once $beanFiles[$beanName] ;
                 $seed = new $beanName();
                 require_once 'include/SearchForm/SearchForm2.php' ;
-                if ($beanName == "User"
-                || $beanName == "ProjectTask"
-                ) {
-                    if (!self::$helperObject->check_modules_access($current_user, $seed->module_dir, 'read')) {
-                        continue;
-                    } // if
-                    if (!$seed->ACLAccess('ListView')) {
-                        continue;
-                    } // if
-                }
+                if (!self::$helperObject->check_modules_access($current_user, $seed->module_dir, 'read')) {
+                    continue;
+                } // if
+                if (!$seed->ACLAccess('ListView')) {
+                    continue;
+                } // if
 
                 if ($beanName != "User"
                 && $beanName != "ProjectTask"

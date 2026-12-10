@@ -76,14 +76,22 @@ require_once('include/formbase.php');
          ACLController::displayNoAccess();
          sugar_cleanup(true);
      }
- } if ($linked_field === 'aclroles') {
-     if (!ACLController::checkAccess($bean_name, 'edit', true)) {
-         ACLController::displayNoAccess();
-         sugar_cleanup(true);
-     }
  }
 
+if ($bean_name === 'User' && $linked_field === 'eapm') {
+    $eapm = BeanFactory::newBean('EAPM');
+    $eapm->retrieve($linked_id);
+    if (empty($eapm->id) || (!is_admin($GLOBALS['current_user']) && $eapm->assigned_user_id !== $GLOBALS['current_user']->id)) {
+        ACLController::displayNoAccess(true);
+        sugar_cleanup(true);
+    }
+}
+
 $focus->retrieve($record);
+if (!$focus->ACLAccess('edit')) {
+    ACLController::displayNoAccess(true);
+    sugar_cleanup(true);
+}
 if ($bean_name === 'Team') {
     $focus->remove_user_from_team($linked_id);
 } else {

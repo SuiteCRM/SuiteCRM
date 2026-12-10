@@ -49,6 +49,12 @@ class CasesController extends SugarController
     {
         global $mod_strings;
         global $app_list_strings;
+
+        if (!ACLController::checkAccess('AOK_KnowledgeBase', 'list', true)) {
+            echo $mod_strings['LBL_NO_SUGGESTIONS'];
+            die();
+        }
+
         $search = DBManagerFactory::getInstance()->quote(trim($_POST['search']));
 
         $relevanceCalculation = "CASE WHEN name LIKE '$search' THEN 10 
@@ -68,6 +74,9 @@ class CasesController extends SugarController
         $count = 1;
         while ($row = DBManagerFactory::getInstance()->fetchByAssoc($result)) {
             $kb = BeanFactory::getBean('AOK_KnowledgeBase', $row['id']);
+            if (empty($kb->id) || !$kb->ACLAccess('view')) {
+                continue;
+            }
             $echo .= '<tr class="kb_article" data-id="' . $kb->id . '">';
             $echo .= '<td> &nbsp;' . $count . '</td>';
             $echo .= '<td>' . $kb->name . '</td>';
@@ -89,12 +98,22 @@ class CasesController extends SugarController
     {
         global $mod_strings;
 
-        $article_id = $_POST['article'];
+        $article_id = isset($_POST['article']) ? $_POST['article'] : '';
+
+        if (empty($article_id)) {
+            die();
+        }
+
         $article = BeanFactory::newBean('AOK_KnowledgeBase');
         $article->retrieve($article_id);
 
+        if (empty($article->id) || !$article->ACLAccess('view')) {
+            die();
+        }
+
         echo '<span class="tool-tip-title"><strong>' . $mod_strings['LBL_TOOL_TIP_TITLE'] . '</strong>' . $article->name . '</span><br />';
-        echo '<span class="tool-tip-title"><strong>' . $mod_strings['LBL_TOOL_TIP_BODY'] . '</strong></span>' . html_entity_decode((string) $article->description);
+        $description = html_entity_decode((string) $article->description, ENT_QUOTES | ENT_HTML5);
+        echo '<span class="tool-tip-title"><strong>' . $mod_strings['LBL_TOOL_TIP_BODY'] . '</strong></span>' . (new SuiteCRM\HtmlSanitizer(['HTML.ForbiddenElements' => ['iframe' => true]]))->clean($description, true);
 
         if (!$this->IsNullOrEmptyString($article->additional_info)) {
             echo '<hr id="tool-tip-separator">';

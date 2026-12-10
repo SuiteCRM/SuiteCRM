@@ -1047,7 +1047,7 @@ class InboundEmail extends SugarBean
                     $extraWhere = $extraWhere . ",";
                 } // if
                 $i++;
-                $extraWhere = "{$extraWhere} '{$UID}'";
+                $extraWhere = "{$extraWhere} '{$this->db->quote($UID)}'";
             } // foreach
             $newQuery = $q . $extraWhere . ")";
             $r = $this->db->query($newQuery);
@@ -6397,6 +6397,28 @@ class InboundEmail extends SugarBean
         return $ret;
     }
 
+    public function isConnectionStringTargetAllowed($connectionString)
+    {
+        global $sugar_config;
+
+        $hostPart = explode('/', (string) $connectionString, 2)[0];
+        if (strpos($hostPart, ':') === false) {
+            return false;
+        }
+        $pos = strrpos($hostPart, ':');
+        $host = trim(substr($hostPart, 0, $pos));
+        $port = trim(substr($hostPart, $pos + 1));
+        if ($host === '' || !ctype_digit($port)) {
+            return false;
+        }
+        if (!in_array($port, $sugar_config['valid_imap_ports'] ?? [], true)) {
+            return false;
+        }
+        $hostForUrl = (strpos($host, ':') !== false && $host[0] !== '[') ? '[' . $host . ']' : $host;
+
+        return validate_external_host('http://' . $hostForUrl . ':' . $port . '/');
+    }
+
     /**
      * Constructs the resource connection string that IMAP needs
      * @param string $service Service string, will generate if not passed
@@ -7339,13 +7361,13 @@ class InboundEmail extends SugarBean
      */
     public function hardDelete($id)
     {
-        $q = "DELETE FROM inbound_email WHERE id = '{$id}'";
+        $q = "DELETE FROM inbound_email WHERE id = '{$this->db->quote($id)}'";
         $this->db->query($q, true);
 
-        $q = "DELETE FROM folders WHERE id = '{$id}'";
+        $q = "DELETE FROM folders WHERE id = '{$this->db->quote($id)}'";
         $this->db->query($q, true);
 
-        $q = "DELETE FROM folders WHERE parent_folder = '{$id}'";
+        $q = "DELETE FROM folders WHERE parent_folder = '{$this->db->quote($id)}'";
         $this->db->query($q, true);
     }
 
@@ -7700,6 +7722,10 @@ class InboundEmail extends SugarBean
                 $uid = md5($uid);
             } // if
             $msgCacheFile = "{$this->EmailCachePath}/{$this->id}/messages/{$this->mailbox}{$uid}.php";
+            if (strpos($msgCacheFile, '..') !== false) {
+                $GLOBALS['log']->security('InboundEmail::deleteMessageFromCache() rejected a cache path containing directory navigation');
+                continue;
+            }
             if (file_exists($msgCacheFile)) {
                 if (!unlink($msgCacheFile)) {
                     $GLOBALS['log']->error("***ERROR: InboundEmail could not delete the cache file [ {$msgCacheFile} ]");

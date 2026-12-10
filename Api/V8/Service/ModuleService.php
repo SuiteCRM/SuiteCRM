@@ -187,6 +187,12 @@ class ModuleService
             } else {
                 $whereAuto = '' . $bean->table_name . ' .deleted=1';
             }
+
+            $accessWhere = $bean->buildAccessWhere('list');
+            if (!empty($accessWhere)) {
+                $whereAuto .= ' AND ' . $accessWhere;
+            }
+
             if ($where !== '') {
                 $where = ' where (' . $where . ') AND ' . $whereAuto . '';
             } else {
@@ -301,6 +307,7 @@ class ModuleService
             $bean->new_with_id = true;
         }
 
+        unset($attributes['id']);
         $this->setRecordUpdateParams($bean, $attributes);
         $fileUpload = $this->processAttributes($bean, $attributes);
 
@@ -402,13 +409,11 @@ class ModuleService
     {
         global $sugar_config, $log;
 
-        $module = 'Notes';
-        if (!empty($attributes['moduleName'])) {
-            $module = $attributes['moduleName'];
-            unset($attributes['moduleName']);
+        if (!(new \SuiteCRM\Utility\SuiteValidator())->isValidId((string) $beanId)) {
+            throw new Exception('File upload failed: invalid record id.');
         }
-        BeanFactory::unregisterBean($module, $beanId);
-        $bean = $this->beanManager->getBeanSafe($module, $beanId);
+        BeanFactory::unregisterBean('Notes', $beanId);
+        $bean = $this->beanManager->getBeanSafe('Notes', $beanId);
 
         // Write file to upload dir
         try {
@@ -485,7 +490,7 @@ class ModuleService
         $fileUpload = $this->processAttributes($bean, $attributes);
         $bean->save();
 
-        if ($fileUpload) {
+        if ($fileUpload && $bean->module_dir === 'Notes') {
             $this->addFileToNote($bean->id, $attributes);
         }
         $bean->retrieve($bean->id);

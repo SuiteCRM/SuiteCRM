@@ -789,7 +789,14 @@ class SearchForm
 
                     if (!empty($params['enable_range_search']) && isset($this->searchFields[$name]['value'])) {
                         if (preg_match('/^range_(.*?)$/', $long_name, $match) && isset($array[$match[1] . '_range_choice'])) {
-                            $this->searchFields[$name]['operator'] = $array[$match[1] . '_range_choice'];
+                            $requestedRangeOperator = $array[$match[1] . '_range_choice'];
+                            $allowedRangeOperators = array_merge(
+                                array_keys($GLOBALS['app_list_strings']['date_range_search_dom'] ?? []),
+                                array_keys($GLOBALS['app_list_strings']['numeric_range_search_dom'] ?? [])
+                            );
+                            $this->searchFields[$name]['operator'] = in_array($requestedRangeOperator, $allowedRangeOperators, true)
+                                ? $requestedRangeOperator
+                                : '=';
                         }
                     }
 

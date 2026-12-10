@@ -12,6 +12,19 @@ require_once('include/export_utils.php');
  */
 
 if (!empty($_REQUEST['cron'])) {
+    $cronAllowed = PHP_SAPI === 'cli';
+    $cronSecret = $GLOBALS['sugar_config']['jjwg_maps_cron_secret'] ?? '';
+    if (!$cronAllowed && is_string($cronSecret) && $cronSecret !== '' && isset($_REQUEST['cron_key']) && is_string($_REQUEST['cron_key'])) {
+        $cronAllowed = hash_equals($cronSecret, $_REQUEST['cron_key']);
+    }
+    if (!$cronAllowed && !empty($_SESSION['authenticated_user_id'])) {
+        $cronAllowed = is_admin(BeanFactory::getBean('Users', $_SESSION['authenticated_user_id']));
+    }
+    if (!$cronAllowed) {
+        $GLOBALS['log']->security('jjwg_Maps cron geocode request refused');
+        header('HTTP/1.1 403 Forbidden');
+        exit;
+    }
     require_once('modules/jjwg_Maps/jjwg_Maps.php');
     require_once('modules/jjwg_Maps/controller.php');
     /*

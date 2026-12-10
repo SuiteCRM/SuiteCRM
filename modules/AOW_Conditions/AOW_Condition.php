@@ -85,6 +85,7 @@ class AOW_Condition extends Basic
 
     public function save_lines($post_data, $parent, $key = '')
     {
+        global $app_list_strings;
         require_once('modules/AOW_WorkFlow/aow_utils.php');
 
         $field = $key . 'field';
@@ -115,7 +116,14 @@ class AOW_Condition extends Basic
                             } else {
                                 switch ($condition->value_type) {
                                     case 'Date':
-                                        $post_data[$key . $field_name][$i] = base64_encode(serialize($post_data[$key . $field_name][$i]));
+                                        $dateParams = $post_data[$key . $field_name][$i];
+                                        if (isset($dateParams[2])) {
+                                            $dateParams[2] = (int)$dateParams[2];
+                                        }
+                                        if (isset($dateParams[3]) && !in_array($dateParams[3], array_diff(array_keys($app_list_strings['aow_date_type_list'] ?? array()), array('')), true)) {
+                                            $dateParams[3] = 'day';
+                                        }
+                                        $post_data[$key . $field_name][$i] = base64_encode(serialize($dateParams));
                                         break;
                                     default:
                                         $post_data[$key . $field_name][$i] = encodeMultienumValue($post_data[$key . $field_name][$i]);

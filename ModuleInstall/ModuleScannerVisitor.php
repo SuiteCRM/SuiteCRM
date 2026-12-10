@@ -31,8 +31,10 @@ use PhpParser\Node\Expr\ArrayDimFetch;
 use PhpParser\Node\Expr\Eval_;
 use PhpParser\Node\Expr\Exit_;
 use PhpParser\Node\Expr\FuncCall;
+use PhpParser\Node\Expr\Include_;
 use PhpParser\Node\Expr\MethodCall;
 use PhpParser\Node\Expr\New_;
+use PhpParser\Node\Expr\NullsafeMethodCall;
 use PhpParser\Node\Expr\PropertyFetch;
 use PhpParser\Node\Expr\ShellExec;
 use PhpParser\Node\Expr\StaticCall;
@@ -41,6 +43,7 @@ use PhpParser\Node\Identifier;
 use PhpParser\Node\Name;
 use PhpParser\Node\Scalar\Int_;
 use PhpParser\Node\Scalar\String_;
+use PhpParser\Node\Stmt\Class_;
 use PhpParser\Node\Stmt\Echo_;
 use PhpParser\NodeVisitorAbstract;
 
@@ -108,8 +111,8 @@ class ModuleScannerVisitor extends NodeVisitorAbstract
             return;
         }
 
-        // --- Instance method calls: $obj->method() ---
-        if ($node instanceof MethodCall) {
+        // --- Instance method calls: $obj->method() and $obj?->method() ---
+        if ($node instanceof MethodCall || $node instanceof NullsafeMethodCall) {
             $this->checkMethodCall($node);
             return;
         }
@@ -117,6 +120,12 @@ class ModuleScannerVisitor extends NodeVisitorAbstract
         // --- Class instantiation: new ClassName() ---
         if ($node instanceof New_) {
             $this->checkNewExpression($node);
+            return;
+        }
+
+        // --- include / include_once / require / require_once ---
+        if ($node instanceof Include_) {
+            $this->checkInclude($node);
             return;
         }
 
@@ -185,6 +194,9 @@ class ModuleScannerVisitor extends NodeVisitorAbstract
     protected function checkStaticCall(StaticCall $node): void
     {
         if (!($node->class instanceof Name)) {
+            $callDescription = $this->describeExpr($node->class) . '::' .
+                (($node->name instanceof Identifier) ? $node->name->toString() : $this->describeExpr($node->name));
+            $this->issues[] = translate('ML_INVALID_METHOD', 'Administration') . ' ' . $callDescription . '()';
             return;
         }
 
@@ -209,9 +221,11 @@ class ModuleScannerVisitor extends NodeVisitorAbstract
      *
      * Detects patterns like: $obj->setLevel(), $obj->put()
      */
-    protected function checkMethodCall(MethodCall $node): void
+    protected function checkMethodCall($node): void
     {
         if (!($node->name instanceof Identifier)) {
+            $callDescription = $this->describeExpr($node->var) . '->' . $this->describeExpr($node->name);
+            $this->issues[] = translate('ML_INVALID_METHOD', 'Administration') . ' ' . $callDescription . '()';
             return;
         }
 
@@ -261,7 +275,12 @@ class ModuleScannerVisitor extends NodeVisitorAbstract
      */
     protected function checkNewExpression(New_ $node): void
     {
+        if ($node->class instanceof Class_) {
+            return;
+        }
+
         if (!($node->class instanceof Name)) {
+            $this->issues[] = translate('ML_INVALID_FUNCTION', 'Administration') . ' new ' . $this->describeExpr($node->class) . '()';
             return;
         }
 
@@ -270,6 +289,21 @@ class ModuleScannerVisitor extends NodeVisitorAbstract
         if (in_array($className, $this->classBlackList, true) && !in_array($className, $this->classBlackListExempt, true)) {
             $this->issues[] = translate('ML_INVALID_FUNCTION', 'Administration') . ' new ' . $className . '()';
         }
+    }
+
+    /**
+     * Check include()/include_once()/require()/require_once() targets.
+     *
+     * Detects: include $path, require('php://filter/...'), etc.
+     */
+    protected function checkInclude(Include_ $node): void
+    {
+        if ($node->expr instanceof String_ && strpos($node->expr->value, '://') === false) {
+            return;
+        }
+
+        $callDescription = $this->describeExpr($node->expr);
+        $this->issues[] = translate('ML_INVALID_FUNCTION', 'Administration') . ' include/require ' . $callDescription;
     }
 
     /**

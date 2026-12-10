@@ -89,6 +89,9 @@ class EntryPointConfirmOptInHandler
     {
         switch ($method) {
             case 'confirmOptInSelected':
+                if (($request['entryPoint'] ?? '') !== 'sendConfirmOptInEmail') {
+                    sugar_die('Not authorised.');
+                }
                 $output = $this->methodConfirmOptInSelected($post);
                 break;
             default:
@@ -112,14 +115,29 @@ class EntryPointConfirmOptInHandler
             return false;
         }
 
-        $module = $post['module'];
-        $uids = explode(',', $post['uid'] ?? '');
+        $module = $post['module'] ?? '';
+        if (!in_array($module, $GLOBALS['moduleList'] ?? [], true) || !ACLController::checkAccess($module, 'edit', true)) {
+            return 'Not authorised.';
+        }
+
+        $uids = array_values(array_unique(explode(',', $post['uid'] ?? '')));
+        $maxBatchSize = 100;
+        if (count($uids) > $maxBatchSize) {
+            $uids = array_slice($uids, 0, $maxBatchSize);
+        }
+
         $confirmedOptInEmailsSent = 0;
         $errors = 0;
         $warnings = 0;
         $msg = '';
 
         foreach ($uids as $uid) {
+            $targetBean = BeanFactory::getBean($module, $uid);
+            if (empty($targetBean) || empty($targetBean->id) || !$targetBean->ACLAccess('edit')) {
+                $errors++;
+                continue;
+            }
+
             $emailMan = BeanFactory::newBean('EmailMan');
             if (!$emailMan->addOptInEmailToEmailQueue($module, $uid)) {
                 $errors++;
@@ -154,10 +172,14 @@ class EntryPointConfirmOptInHandler
      */
     private function methodConfirmOptInUser($request)
     {
-        $emailAddress = BeanFactory::getBean('EmailAddresses');
-        $this->emailAddress = $emailAddress->retrieve_by_string_fields([
-            'confirm_opt_in_token' => $request['from']
-        ]);
+        $this->emailAddress = null;
+        $token = $request['from'] ?? '';
+        if (is_string($token) && $token !== '') {
+            $emailAddress = BeanFactory::getBean('EmailAddresses');
+            $this->emailAddress = $emailAddress->retrieve_by_string_fields([
+                'confirm_opt_in_token' => $token
+            ]);
+        }
 
         if ($this->emailAddress) {
             $this->emailAddress->confirmOptIn();

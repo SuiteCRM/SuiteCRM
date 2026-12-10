@@ -1402,9 +1402,9 @@ class SugarFolder
         $this->name = $name;
         $this->parent_folder = $parent_folder;
 
-        $query2 = "UPDATE folders SET name = " . $this->db->query($this->name) . ", parent_folder = " . $this->db->quoted($this->parent_folder) . "," .
-            " dynamic_query = " . $this->db->query($this->dynamic_query) . ", " .
-            "modified_by = " . $this->db->query($this->currentUser->id) . " WHERE id = " . $this->db->quoted($this->id);
+        $query2 = "UPDATE folders SET name = " . $this->db->quoted($this->name) . ", parent_folder = " . $this->db->quoted($this->parent_folder) . "," .
+            " dynamic_query = " . $this->db->quoted($this->dynamic_query) . ", " .
+            "modified_by = " . $this->db->quoted($this->currentUser->id) . " WHERE id = " . $this->db->quoted($this->id);
 
         $r2 = $this->db->query($query2);
 

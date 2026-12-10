@@ -45,6 +45,8 @@ if (!defined('sugarEntry') || !sugarEntry) {
 #[\AllowDynamicProperties]
 class Meeting extends SugarBean
 {
+    private $lastIcsTempPath = null;
+
     // Stored fields
     public $id;
     public $date_entered;
@@ -646,20 +648,26 @@ class Meeting extends SugarBean
         }
 
         if (is_object($meeting->current_notify_user) && strtolower(get_class($meeting->current_notify_user)) == 'contact') {
+            $acceptTokenType = 'contact';
             $xtpl->assign("ACCEPT_URL", $sugar_config['site_url'].
                             '/index.php?entryPoint=acceptDecline&module=Meetings&contact_id='.
                                 $meetingCurrentNotifyUserId.'&record='.
                                 $meetingId);
         } elseif (is_object($meeting->current_notify_user) && strtolower(get_class($meeting->current_notify_user)) == 'lead') {
+            $acceptTokenType = 'lead';
             $xtpl->assign("ACCEPT_URL", $sugar_config['site_url'].
                             '/index.php?entryPoint=acceptDecline&module=Meetings&lead_id='.
                                 $meetingCurrentNotifyUserId.'&record='.
                                 $meetingId);
         } else {
+            $acceptTokenType = 'user';
             $xtpl->assign("ACCEPT_URL", $sugar_config['site_url'].
                             '/index.php?entryPoint=acceptDecline&module=Meetings&user_id='.
                                 $meetingCurrentNotifyUserId.'&record='.
                                 $meetingId);
+        }
+        foreach (array('accept', 'tentative', 'decline') as $acceptStatus) {
+            $xtpl->assign('ACCEPT_TOKEN_' . strtoupper($acceptStatus), get_accept_decline_token('Meetings', $meetingId, $acceptTokenType, $meetingCurrentNotifyUserId, $acceptStatus));
         }
 
 
@@ -721,18 +729,30 @@ class Meeting extends SugarBean
             return $notify_mail;
         }
 
-        $path = SugarConfig::getInstance()->get('upload_dir', 'upload/') . $this->id;
+        $uploadDir = rtrim(SugarConfig::getInstance()->get('upload_dir', 'upload/'), '/');
+        $path = tempnam($uploadDir, 'ics_');
+        if ($path === false) {
+            LoggerManager::getLogger()->warn('create_notification_email: unable to create temporary ICS file in ' . $uploadDir);
+            return $notify_mail;
+        }
+        $realUploadDir = realpath($uploadDir);
+        $realPath = realpath($path);
+        if ($realUploadDir === false || $realPath === false
+            || !($realPath === $realUploadDir || strpos($realPath, $realUploadDir . DIRECTORY_SEPARATOR) === 0)) {
+            @unlink($path);
+            LoggerManager::getLogger()->fatal('create_notification_email: temporary ICS path resolved outside upload_dir');
+            return $notify_mail;
+        }
 
         require_once("modules/vCals/vCal.php");
         $content = vCal::get_ical_event($this, $GLOBALS['current_user'], $notify_user);
 
-        if (is_dir($path)) {
-            LoggerManager::getLogger()->warn('file_put_contents(' . $path . '): failed to open stream: Is a directory ');
+        if (file_put_contents($path, $content) !== false) {
+            $notify_mail->Ical = $content;
+            $notify_mail->AddAttachment($path, 'meeting.ics', 'base64', 'text/calendar');
+            $this->lastIcsTempPath = $path;
         } else {
-            if (file_put_contents($path, $content)) {
-                $notify_mail->Ical = $content;
-                $notify_mail->AddAttachment($path, 'meeting.ics', 'base64', 'text/calendar');
-            }
+            @unlink($path);
         }
         return $notify_mail;
     }
@@ -745,12 +765,12 @@ class Meeting extends SugarBean
     {
         parent::send_assignment_notifications($notify_user, $admin);
 
-        $path = SugarConfig::getInstance()->get('upload_dir', 'upload/') . $this->id;
-
-        if (is_dir($path)) {
-            LoggerManager::getLogger()->warn('Meeting send_assignment_notifications: unlink(' . $path . '): Is a directory');
+        if (empty($this->lastIcsTempPath) || !is_file($this->lastIcsTempPath)) {
             return false;
         }
+
+        $path = $this->lastIcsTempPath;
+        $this->lastIcsTempPath = null;
 
         return unlink($path);
     }
@@ -804,6 +824,10 @@ class Meeting extends SugarBean
 
     public function set_accept_status(&$user, $status)
     {
+        global $app_list_strings;
+        if (!isset($app_list_strings['dom_meeting_accept_status'][$status])) {
+            throw new RuntimeException('Invalid accept status');
+        }
         if ($user->object_name == 'User') {
             $relate_values = array('user_id'=>$user->id,'meeting_id'=>$this->id);
             $data_values = array('accept_status'=>$status);

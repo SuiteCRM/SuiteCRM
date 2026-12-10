@@ -63,7 +63,7 @@ class UserRepository implements UserRepositoryInterface
         require_once $paths->getProjectPath().'/modules/Users/authentication/AuthenticationController.php';
         $authController = new \AuthenticationController();
 
-        if ($authController->login($username, $password, ['passwordEncrypted' => false])) {
+        if ($authController->login($username, $password, ['passwordEncrypted' => false]) && !$authController->isFactorAuthApiLoginBlocked()) {
             $usr = new \User();
             return new UserEntity($usr->retrieve_user_id($username));
         }

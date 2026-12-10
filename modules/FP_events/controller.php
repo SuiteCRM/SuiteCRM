@@ -45,9 +45,32 @@ if (!defined('sugarEntry') || !sugarEntry) {
 #[\AllowDynamicProperties]
 class FP_eventsController extends SugarController
 {
+    protected function getEditableEvent($eventId)
+    {
+        $event = BeanFactory::getBean('FP_events', $eventId);
+        if (empty($event) || empty($event->id) || !$event->ACLAccess('edit')) {
+            ACLController::displayNoAccess(true);
+            sugar_cleanup(true);
+        }
+
+        return $event;
+    }
+
+    protected function canViewRecord($module, $id)
+    {
+        if (!is_string($id) || $id === '') {
+            return false;
+        }
+        $bean = BeanFactory::getBean($module, $id);
+
+        return !empty($bean) && !empty($bean->id) && $bean->ACLAccess('view');
+    }
+
     public function action_markasinvited()
     {
         $db = DBManagerFactory::getInstance();
+
+        $this->getEditableEvent($_POST['event_id'] ?? '');
 
         $ids = $_POST['id'];
         $entire_list = $_POST['entire_list'];
@@ -85,6 +108,8 @@ class FP_eventsController extends SugarController
     {
         $db = DBManagerFactory::getInstance();
 
+        $this->getEditableEvent($_POST['event_id'] ?? '');
+
         $ids = $_POST['id'];
         $entire_list = $_POST['entire_list'];
         $eventIDQuoted = $db->quote($_POST['event_id']);
@@ -119,6 +144,8 @@ class FP_eventsController extends SugarController
     public function action_markasnotattended()
     {
         $db = DBManagerFactory::getInstance();
+
+        $this->getEditableEvent($_POST['event_id'] ?? '');
 
         $ids = $_POST['id'];
         $entire_list = $_POST['entire_list'];
@@ -155,6 +182,8 @@ class FP_eventsController extends SugarController
     {
         $db = DBManagerFactory::getInstance();
 
+        $this->getEditableEvent($_POST['event_id'] ?? '');
+
         $ids = $_POST['id'];
         $entire_list = $_POST['entire_list'];
         $eventIDQuoted = $db->quote($_POST['event_id']);
@@ -190,6 +219,8 @@ class FP_eventsController extends SugarController
     {
         $db = DBManagerFactory::getInstance();
 
+        $this->getEditableEvent($_POST['event_id'] ?? '');
+
         $ids = $_POST['id'];
         $entire_list = $_POST['entire_list'];
         $eventIDQuoted = $db->quote($_POST['event_id']);
@@ -223,6 +254,8 @@ class FP_eventsController extends SugarController
     public function action_markasdeclined()
     {
         $db = DBManagerFactory::getInstance();
+
+        $this->getEditableEvent($_POST['event_id'] ?? '');
 
         $ids = $_POST['id'];
         $entire_list = $_POST['entire_list'];
@@ -262,6 +295,7 @@ class FP_eventsController extends SugarController
         $eventIDQuoted = $_POST['return_id'];
         $type = $_POST['pop_up_type'];
 
+        $this->getEditableEvent($eventIDQuoted);
 
         if (!is_array($ids)) {
             $ids = array($ids);
@@ -269,6 +303,10 @@ class FP_eventsController extends SugarController
         //Target lists. Can incliude contacts, leads and targets as part of the target list
         if ($type == 'target_list') {
             foreach ($ids as $list) {
+                if (!$this->canViewRecord('ProspectLists', $list)) {
+                    continue;
+                }
+
                 $event = BeanFactory::newBean('FP_events');
                 $event->retrieve($eventIDQuoted);
                 $event->load_relationship('fp_events_prospects_1');
@@ -283,6 +321,9 @@ class FP_eventsController extends SugarController
 
                 //add prospects/targets
                 foreach ($target_list->prospects->getBeans() as $contact) {
+                    if (!$contact->ACLAccess('view')) {
+                        continue;
+                    }
                     $contact_id_list = $event->fp_events_prospects_1->get();
 
                     if (!in_array($contact->id, $contact_id_list)) { //check if its already related
@@ -292,6 +333,9 @@ class FP_eventsController extends SugarController
                 }
                 //add contacts
                 foreach ($target_list->contacts->getBeans() as $contact) {
+                    if (!$contact->ACLAccess('view')) {
+                        continue;
+                    }
                     $contact_id_list = $event->fp_events_contacts->get();
 
                     if (!in_array($contact->id, $contact_id_list)) {
@@ -300,6 +344,9 @@ class FP_eventsController extends SugarController
                 }
                 //add leads
                 foreach ($target_list->leads->getBeans() as $contact) {
+                    if (!$contact->ACLAccess('view')) {
+                        continue;
+                    }
                     $contact_id_list = $event->fp_events_leads_1->get();
 
                     if (!in_array($contact->id, $contact_id_list)) {
@@ -311,6 +358,10 @@ class FP_eventsController extends SugarController
         //Targets
         elseif ($type == 'targets') {
             foreach ($ids as $target) {
+                if (!$this->canViewRecord('Prospects', $target)) {
+                    continue;
+                }
+
                 $event = BeanFactory::newBean('FP_events');
                 $event->retrieve($eventIDQuoted);
                 $event->load_relationship('fp_events_prospects_1');
@@ -326,6 +377,10 @@ class FP_eventsController extends SugarController
         //leads
         elseif ($type == 'leads') {
             foreach ($ids as $lead) {
+                if (!$this->canViewRecord('Leads', $lead)) {
+                    continue;
+                }
+
                 $event = BeanFactory::newBean('FP_events');
                 $event->retrieve($eventIDQuoted);
                 $event->load_relationship('fp_events_leads_1');
@@ -341,6 +396,10 @@ class FP_eventsController extends SugarController
         //contacts
         elseif ($type == 'contacts') {
             foreach ($ids as $contact) {
+                if (!$this->canViewRecord('Contacts', $contact)) {
+                    continue;
+                }
+
                 $event = BeanFactory::newBean('FP_events');
                 $event->retrieve($eventIDQuoted);
                 $event->load_relationship('fp_events_contacts');
@@ -362,10 +421,16 @@ class FP_eventsController extends SugarController
         global $sugar_config;
         global $mod_strings;
 
+        $makeResponseToken = function ($eventId, $delegateId, $type, $response) use ($sugar_config) {
+            return hash_hmac('sha256',
+                $eventId . ':' . $delegateId . ':' . $type . ':' . $response,
+                $sugar_config['unique_key']
+            );
+        };
+
         $id = $_GET['record'];
         //get event
-        $event = BeanFactory::newBean('FP_events');
-        $event->retrieve($id);
+        $event = $this->getEditableEvent($id);
 
         $event->load_relationship('fp_events_contacts'); // get related contacts
         $event->load_relationship('fp_events_prospects_1'); //get related targets
@@ -399,8 +464,8 @@ class FP_eventsController extends SugarController
             if ($status == null || $status == '' || $status == 'Not Invited') {
                 $invite_count ++;
                 //set email links
-                $event->link = "<a href='".$sugar_config['site_url']."/index.php?entryPoint=responseEntryPoint&event=".$event->id."&delegate=".$contact->id."&type=c&response=accept'>{$mod_strings['LBL_ACCEPT_LINK']}</a>";
-                $event->link_declined = "<a href='".$sugar_config['site_url']."/index.php?entryPoint=responseEntryPoint&event=".$event->id."&delegate=".$contact->id."&type=c&response=decline'>{$mod_strings['LBL_DECLINE_LINK']}</a>";
+                $event->link = "<a href='".$sugar_config['site_url']."/index.php?entryPoint=responseEntryPoint&event=".$event->id."&delegate=".$contact->id."&type=c&response=accept&token=".$makeResponseToken($event->id, $contact->id, 'c', 'accept')."'>{$mod_strings['LBL_ACCEPT_LINK']}</a>";
+                $event->link_declined = "<a href='".$sugar_config['site_url']."/index.php?entryPoint=responseEntryPoint&event=".$event->id."&delegate=".$contact->id."&type=c&response=decline&token=".$makeResponseToken($event->id, $contact->id, 'c', 'decline')."'>{$mod_strings['LBL_DECLINE_LINK']}</a>";
 
                 //Get the TO name and e-mail address for the message
                 $rcpt_name = $contact->first_name . ' ' . $contact->last_name;
@@ -463,8 +528,8 @@ class FP_eventsController extends SugarController
                 $invite_count ++;
 
                 //set email links
-                $event->link = "<a href='".$sugar_config['site_url']."/index.php?entryPoint=responseEntryPoint&event=".$event->id."&delegate=".$target->id."&type=t&response=accept'>{$mod_strings['LBL_ACCEPT_LINK']}</a>";
-                $event->link_declined = "<a href='".$sugar_config['site_url']."/index.php?entryPoint=responseEntryPoint&event=".$event->id."&delegate=".$target->id."&type=t&response=decline'>{$mod_strings['LBL_DECLINE_LINK']}</a>";
+                $event->link = "<a href='".$sugar_config['site_url']."/index.php?entryPoint=responseEntryPoint&event=".$event->id."&delegate=".$target->id."&type=t&response=accept&token=".$makeResponseToken($event->id, $target->id, 't', 'accept')."'>{$mod_strings['LBL_ACCEPT_LINK']}</a>";
+                $event->link_declined = "<a href='".$sugar_config['site_url']."/index.php?entryPoint=responseEntryPoint&event=".$event->id."&delegate=".$target->id."&type=t&response=decline&token=".$makeResponseToken($event->id, $target->id, 't', 'decline')."'>{$mod_strings['LBL_DECLINE_LINK']}</a>";
 
                 //Get the TO name and e-mail address for the message
                 $rcpt_name = $target->first_name . ' ' . $target->last_name;
@@ -519,8 +584,8 @@ class FP_eventsController extends SugarController
             if ($status == null || $status == '' || $status == 'Not Invited') {
                 $invite_count ++;
                 //set email links
-                $event->link = "<a href='".$sugar_config['site_url']."/index.php?entryPoint=responseEntryPoint&event=".$event->id."&delegate=".$lead->id."&type=l&response=accept'>{$mod_strings['LBL_ACCEPT_LINK']}</a>";
-                $event->link_declined = "<a href='".$sugar_config['site_url']."/index.php?entryPoint=responseEntryPoint&event=".$event->id."&delegate=".$lead->id."&type=l&response=decline'>{$mod_strings['LBL_DECLINE_LINK']}</a>";
+                $event->link = "<a href='".$sugar_config['site_url']."/index.php?entryPoint=responseEntryPoint&event=".$event->id."&delegate=".$lead->id."&type=l&response=accept&token=".$makeResponseToken($event->id, $lead->id, 'l', 'accept')."'>{$mod_strings['LBL_ACCEPT_LINK']}</a>";
+                $event->link_declined = "<a href='".$sugar_config['site_url']."/index.php?entryPoint=responseEntryPoint&event=".$event->id."&delegate=".$lead->id."&type=l&response=decline&token=".$makeResponseToken($event->id, $lead->id, 'l', 'decline')."'>{$mod_strings['LBL_DECLINE_LINK']}</a>";
 
                 //Get the TO name and e-mail address for the message
                 $rcpt_name = $lead->first_name . ' ' . $lead->last_name;

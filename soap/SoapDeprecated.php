@@ -265,6 +265,11 @@ function validate_user($user_name, $password)
     if ($user->authenticate_user($password)) {
         // we also need to set the current_user.
         $user->retrieve($user->id);
+        if (!empty($user->factor_auth) && !AuthenticationController::isInsecureApiAuthAllowed()) {
+            $GLOBALS['log']->security('FACTOR AUTH: API login refused for user ' . $user->id . ', two factor authentication is enabled');
+
+            return false;
+        }
         $current_user = $user;
         login_success();
 
@@ -274,6 +279,12 @@ function validate_user($user_name, $password)
             $password = decrypt_string($password);
             if ($authController->login($user_name, $password) && isset($_SESSION['authenticated_user_id'])) {
                 $user->retrieve($_SESSION['authenticated_user_id']);
+                if (!empty($user->factor_auth) && !AuthenticationController::isInsecureApiAuthAllowed()) {
+                    $GLOBALS['log']->security('FACTOR AUTH: API login refused for user ' . $user->id . ', two factor authentication is enabled');
+                    unset($_SESSION['authenticated_user_id'], $_SESSION['user_factor_authenticated']);
+
+                    return false;
+                }
                 $current_user = $user;
                 login_success();
 

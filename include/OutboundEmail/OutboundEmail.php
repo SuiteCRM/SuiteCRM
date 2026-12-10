@@ -266,9 +266,11 @@ class OutboundEmail
         $mailer = '';
 
         if (!empty($mailer_id)) {
-            $mailer = "AND id = '{$mailer_id}'";
+            $quotedMailerId = $this->db->quote($mailer_id);
+            $mailer = "AND id = '{$quotedMailerId}'";
         } elseif (!empty($ieId)) {
-            $q = "SELECT stored_options FROM inbound_email WHERE id = '{$ieId}'";
+            $quotedIeId = $this->db->quote($ieId);
+            $q = "SELECT stored_options FROM inbound_email WHERE id = '{$quotedIeId}'";
             $r = $this->db->query($q);
             $a = $this->db->fetchByAssoc($r);
 
@@ -276,7 +278,8 @@ class OutboundEmail
                 $opts = sugar_unserialize(base64_decode($a['stored_options']));
 
                 if (isset($opts['outbound_email'])) {
-                    $mailer = "AND id = '{$opts['outbound_email']}'";
+                    $quotedOutboundId = $this->db->quote($opts['outbound_email']);
+                    $mailer = "AND id = '{$quotedOutboundId}'";
                 }
             }
         }
@@ -329,9 +332,11 @@ class OutboundEmail
         $mailer = '';
 
         if (!empty($mailer_id)) {
-            $mailer = "id = '{$mailer_id}'";
+            $quotedMailerId = $this->db->quote($mailer_id);
+            $mailer = "id = '{$quotedMailerId}'";
         } elseif (!empty($ieId)) {
-            $q = "SELECT stored_options FROM inbound_email WHERE id = '{$ieId}'";
+            $quotedIeId = $this->db->quote($ieId);
+            $q = "SELECT stored_options FROM inbound_email WHERE id = '{$quotedIeId}'";
             $r = $this->db->query($q);
             $a = $this->db->fetchByAssoc($r);
 
@@ -339,13 +344,14 @@ class OutboundEmail
                 $opts = sugar_unserialize(base64_decode($a['stored_options']));
 
                 if (isset($opts['outbound_email'])) {
-                    $mailer = "id = '{$opts['outbound_email']}'";
+                    $quotedOutboundId = $this->db->quote($opts['outbound_email']);
+                    $mailer = "id = '{$quotedOutboundId}'";
                 } else {
-                    $mailer = "id = '{$ieId}'";
+                    $mailer = "id = '{$quotedIeId}'";
                 }
             } else {
                 // its possible that its an system account
-                $mailer = "id = '{$ieId}'";
+                $mailer = "id = '{$quotedIeId}'";
             }
         }
 
@@ -517,7 +523,7 @@ class OutboundEmail
      */
     public function save()
     {
-        $this->checkSavePermissions();
+        $this->checkModifyPermissions();
 
         require_once('include/utils/encryption_utils.php');
         if (empty($this->id)) {
@@ -625,6 +631,8 @@ class OutboundEmail
             return false;
         }
 
+        $this->checkModifyPermissions();
+
         $q = "DELETE FROM outbound_email WHERE id = " . $this->db->quoted($this->id);
 
         return $this->db->query($q);
@@ -680,7 +688,7 @@ class OutboundEmail
     /**
      * @return void
      */
-    protected function checkSavePermissions(): void
+    protected function checkModifyPermissions(): void
     {
         global $log;
 
@@ -700,19 +708,19 @@ class OutboundEmail
 
         $authenticatedUser = get_authenticated_user();
         if ($authenticatedUser === null) {
-            $log->security("OutboundEmail::checkSavePermissions - not logged in - skipping check");
+            $log->security("OutboundEmail::checkModifyPermissions - not logged in - skipping check");
             return;
         }
 
         if ($type === 'system' && !is_admin($authenticatedUser)) {
-            $log->security("OutboundEmail::checkSavePermissions - trying to save a system outbound email with non-admin user");
+            $log->security("OutboundEmail::checkModifyPermissions - trying to save a system outbound email with non-admin user");
             throw new RuntimeException('Access denied');
         }
 
         $oeUserId = $original->user_id ?? '';
 
         if (!empty($oeUserId) && $oeUserId !== $authenticatedUser->id && !is_admin($authenticatedUser)) {
-            $log->security("OutboundEmail::checkSavePermissions - trying to save a outbound email for another user");
+            $log->security("OutboundEmail::checkModifyPermissions - trying to save a outbound email for another user");
             throw new RuntimeException('Access denied');
         }
     }

@@ -157,8 +157,9 @@ class EAPMController extends SugarController
         
         // This is a tweak so that we can automatically close windows if requested by the external account system
         if (isset($_REQUEST['closeWhenDone']) && $_REQUEST['closeWhenDone'] == 1) {
-            if (!empty($_REQUEST['callbackFunction']) && !empty($_REQUEST['application'])) {
-                $js = '<script type="text/javascript">window.opener.' . $_REQUEST['callbackFunction'] . '("' . $_REQUEST['application'] . '"); window.close();</script>';
+            $allowedCallbacks = $GLOBALS['sugar_config']['eapm_oauth_callback_functions'] ?? array('hideExternalDiv');
+            if (!empty($_REQUEST['callbackFunction']) && !empty($_REQUEST['application']) && is_string($_REQUEST['callbackFunction']) && is_array($allowedCallbacks) && in_array($_REQUEST['callbackFunction'], $allowedCallbacks, true)) {
+                $js = '<script type="text/javascript">window.opener.' . $_REQUEST['callbackFunction'] . '(' . json_encode((string)$_REQUEST['application'], JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) . '); window.close();</script>';
             } else {
                 if (!empty($_REQUEST['refreshParentWindow'])) {
                     $js = '<script type="text/javascript">window.opener.location.reload();window.close();</script>';

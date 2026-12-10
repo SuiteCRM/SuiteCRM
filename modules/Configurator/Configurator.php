@@ -170,7 +170,7 @@ class Configurator
 
         $logFileExt = $this->prependDot($logFileExt);
 
-        if (!$this->hasValidExtension('logger_file_ext', $logFileExt)) {
+        if (!$this->isAllowedLoggerExtension($logFileExt) || !$this->hasValidExtension('logger_file_ext', $logFileExt)) {
             $_POST['logger_file_ext'] = 'log';
             $logFileExt = $this->prependDot('log');
             LoggerManager::getLogger()->security("Setting logger_file_ext to '.log'.");
@@ -269,6 +269,20 @@ class Configurator
         }
 
         return true;
+    }
+
+    /**
+     * Positive allowlist for the log file extension specifically.
+     * @param string $value Extension including the leading dot, e.g. '.log'
+     * @return bool
+     */
+    public function isAllowedLoggerExtension(string $value): bool
+    {
+        $defaults = get_sugar_config_defaults();
+        $allowed = $this->config['logger_allowed_extensions'] ?? $defaults['logger_allowed_extensions'];
+        $allowed = array_map('strtolower', (array) $allowed);
+
+        return in_array(strtolower($value), $allowed, true);
     }
 
     public function handleOverride($fromParseLoggerSettings = false)

@@ -410,6 +410,10 @@ class AOW_WorkFlow extends Basic
         if ($this->isSQLOperator($condition->operator)) {
             $where_set = false;
 
+            if (!isset($condition_module->field_defs[$condition->field])) {
+                $GLOBALS['log']->security('AOW_WorkFlow::build_query_where - rejected condition with unrecognised field: ' . get_class($condition_module) . '::field_defs[' . $condition->field . ']');
+                return $query;
+            }
             $data = $condition_module->field_defs[$condition->field];
 
             if ($data['type'] == 'relate' && isset($data['id_name'])) {
@@ -548,7 +552,8 @@ class AOW_WorkFlow extends Basic
                             if (isset($module->field_defs[$params[0]])) {
                                 $data = $module->field_defs[$params[0]];
                             } else {
-                                LoggerManager::getLogger()->warn('Filed def data is missing: ' . get_class($module) . '::$field_defs[' . $params[0] . ']');
+                                $GLOBALS['log']->security('AOW_WorkFlow::build_query_where - rejected Date condition with unrecognised field: ' . get_class($module) . '::field_defs[' . $params[0] . ']');
+                                return $query;
                             }
 
                         if ((isset($data['source']) && $data['source'] == 'custom_fields')) {
@@ -566,6 +571,12 @@ class AOW_WorkFlow extends Basic
                     }
 
                     if ($params[1] != 'now') {
+                        if (isset($params[2])) {
+                            $params[2] = (int)$params[2];
+                        }
+                        if (!isset($params[3]) || !in_array($params[3], array_diff(array_keys($app_list_strings['aow_date_type_list'] ?? array()), array('')), true)) {
+                            $params[3] = 'day';
+                        }
                         switch ($params[3]) {
                             case 'business_hours':
                                 if (file_exists('modules/AOBH_BusinessHours/AOBH_BusinessHours.php') && $params[0] == 'now') {
@@ -627,14 +638,14 @@ class AOW_WorkFlow extends Basic
                                 if ($value != '(') {
                                     $value .= $sep;
                                 }
-                                $value .= $field." $multi_operator '%^".$multi_value."^%'";
+                                $value .= $field." $multi_operator '%^".$this->db->quote($multi_value)."^%'";
                             }
                         } else {
                             foreach ($multi_values as $multi_value) {
                                 if ($value != '(') {
                                     $value .= $sep;
                                 }
-                                $value .= $field.' '.$this->getSQLOperator($condition->operator)." '".$multi_value."'";
+                                $value .= $field.' '.$this->getSQLOperator($condition->operator)." '".$this->db->quote($multi_value)."'";
                             }
                         }
                         $value .= ')';
@@ -647,16 +658,16 @@ class AOW_WorkFlow extends Basic
                     if (isset($data['module']) && $data['module'] !== '') {
                         $sgModule = $data['module'];
                     }
-                    $sql = 'EXISTS (SELECT 1 FROM securitygroups_records WHERE record_id = ' . $field . " AND module = '" . $sgModule . "' AND securitygroup_id = '" . $condition->value . "' AND deleted=0)";
+                    $sql = 'EXISTS (SELECT 1 FROM securitygroups_records WHERE record_id = ' . $field . " AND module = '" . $sgModule . "' AND securitygroup_id = '" . $this->db->quote($condition->value) . "' AND deleted=0)";
                     if ($sgModule === 'Users') {
-                        $sql = 'EXISTS (SELECT 1 FROM securitygroups_users WHERE user_id = ' . $field . " AND securitygroup_id = '" . $condition->value . "' AND deleted=0)";
+                        $sql = 'EXISTS (SELECT 1 FROM securitygroups_users WHERE user_id = ' . $field . " AND securitygroup_id = '" . $this->db->quote($condition->value) . "' AND deleted=0)";
                     }
                     $query['where'][] = $sql;
                     $where_set = true;
                     break;
                 case 'Value':
                 default:
-                    $value = "'".$condition->value."'";
+                    $value = "'".$this->db->quote($condition->value)."'";
                     break;
             }
 

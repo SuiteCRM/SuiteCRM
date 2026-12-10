@@ -49,6 +49,7 @@ require_once('modules/Users/UserSignature.php');
 global $app_strings;
 global $app_list_strings;
 global $curent_language;
+global $current_user;
 
 
 $mod_strings= return_module_language($current_language, $currentModule);
@@ -57,6 +58,9 @@ $focus = new UserSignature();
 
 if (isset($_REQUEST['record']) && !empty($_REQUEST['record'])) {
     $focus->retrieve($_REQUEST['record']);
+    if (!is_admin($current_user) && $focus->user_id !== $current_user->id) {
+        throw new RuntimeException('Not authorized to access this signature');
+    }
 }
 
 if (isset($_REQUEST['isDuplicate']) && $_REQUEST['isDuplicate'] == 'true') {

@@ -24,6 +24,9 @@ if ($user_real_names == 'on') {
 $time_format = $current_user->getPreference('timef'); //get the current users time format setting
 $dateformat = $current_user->getPreference('datef');//get the current users date format
 $call->retrieve($id); //get the call fields
+if (empty($call->id) || !$call->ACLAccess('view')) {
+    throw new RuntimeException('Not authorized');
+}
 
 $time_stamp = $call->date_start; //get the time stamp for the current call
 

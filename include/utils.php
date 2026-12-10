@@ -154,6 +154,7 @@ function make_sugar_config(&$sugar_config)
         'disable_export' => empty($disable_export) ? false : $disable_export,
         'disable_persistent_connections' => empty($disable_persistent_connections) ? false : $disable_persistent_connections,
         'disable_v4_api_query_where' => true,
+        'sql_validate_allowed_functions' => array(),
         'display_email_template_variable_chooser' => empty($display_email_template_variable_chooser) ? false : $display_email_template_variable_chooser,
         'display_inbound_email_buttons' => empty($display_inbound_email_buttons) ? false : $display_inbound_email_buttons,
         'google_auth_json' => empty($google_auth_json) ? '' : $google_auth_json,
@@ -291,13 +292,15 @@ function make_sugar_config(&$sugar_config)
         ],
         'web_to_lead_allowed_redirect_hosts' => [],
         'trusted_hosts' => [],
+        'trusted_proxy_ips' => [],
         'external_trusted_hosts' => [],
         'oauth_token_delete_threshold' => '-7 days',
         'oauth_code_delete_threshold' => '-7 days',
         'email_import_per_run_threshold' => 25,
         'email_import_fetch_unread_only' => false,
         'email_import_timeframe_start' => '-30 days',
-        'email_calendar_invite_type' => 'rsvp_ics'
+        'email_calendar_invite_type' => 'rsvp_ics',
+        'allow_insecure_api_auth' => false,
     );
 }
 
@@ -394,6 +397,7 @@ function get_sugar_config_defaults(): array
         'disable_export' => false,
         'disable_persistent_connections' => return_session_value_or_default('disable_persistent_connections', false),
         'disable_v4_api_query_where' => true,
+        'sql_validate_allowed_functions' => array(),
         'default_module_favicon' => false,
         'dashlet_auto_refresh_min' => 30,
         'stack_trace_errors' => false,
@@ -528,6 +532,8 @@ function get_sugar_config_defaults(): array
         'import_max_execution_time' => 3600,
 //	'use_php_code_json' => returnPhpJsonStatus(),
         'verify_client_ip' => true,
+        'trusted_proxy_ips' => [],
+        'logger_allowed_extensions' => ['.log', '.txt'],
         'js_custom_version' => '',
         'js_lang_version' => 1,
         'lead_conv_activity_opt' => 'donothing',
@@ -605,7 +611,8 @@ function get_sugar_config_defaults(): array
         'email_import_per_run_threshold' => 25,
         'email_import_fetch_unread_only' => false,
         'email_import_timeframe_start' => '-30 days',
-        'email_calendar_invite_type' => 'rsvp_ics'
+        'email_calendar_invite_type' => 'rsvp_ics',
+        'allow_insecure_api_auth' => false,
     ];
 
     if (!is_object($locale)) {
@@ -699,6 +706,17 @@ function load_menu($path)
     }
 
     return $module_menu;
+}
+
+function get_accept_decline_token($module, $record, $inviteeType, $inviteeId, $acceptStatus)
+{
+    global $sugar_config;
+
+    return hash_hmac(
+        'sha256',
+        $module . ':' . $record . ':' . $inviteeType . ':' . $inviteeId . ':' . $acceptStatus,
+        $sugar_config['unique_key']
+    );
 }
 
 /**
@@ -1684,11 +1702,8 @@ function microtime_diff($a, $b)
 function displayStudioForCurrentUser()
 {
     global $current_user;
-    if ($current_user->isAdmin()) {
-        return true;
-    }
 
-    return true;
+    return $current_user->isAdmin();
 }
 
 function displayWorkflowForCurrentUser()
@@ -3932,7 +3947,17 @@ function return_bytes($val)
  */
 function url2html($string)
 {
-    $return_string = preg_replace('/(\w+:\/\/)(\S+)/', ' <a href="\\1\\2" target="_new"  style="font-weight: normal;">\\1\\2</a>', (string) $string);
+    $return_string = preg_replace_callback(
+        '/(\w+:\/\/)(\S+)/',
+        static function ($matches) {
+            if (!in_array(strtolower($matches[1]), ['http://', 'https://', 'ftp://', 'ftps://'], true)) {
+                return $matches[0];
+            }
+
+            return ' <a href="' . $matches[1] . $matches[2] . '" target="_new"  style="font-weight: normal;">' . $matches[1] . $matches[2] . '</a>';
+        },
+        (string) $string
+    );
 
     return $return_string;
 }
@@ -5786,6 +5811,25 @@ function clean_sensitive_data($defs, $data)
     return $data;
 }
 
+function is_protected_web_service_field($fieldName)
+{
+    global $current_user;
+
+    $protectedFields = [
+        'new_with_id',
+        'set_created_by',
+        'update_modified_by',
+        'update_date_modified',
+        'update_date_entered',
+        'created_by',
+        'modified_user_id',
+        'date_entered',
+        'date_modified',
+    ];
+
+    return in_array($fieldName, $protectedFields, true) && !is_admin($current_user);
+}
+
 /**
  * Return relations with labels for duplicates.
  *
@@ -6243,12 +6287,12 @@ function isSelfRequest($endpoint) : bool {
 
     $host = strtolower(trim($host));
 
-    $serverHost = strtolower($_SERVER["HTTP_HOST"] ?? 'localhost');
-    $serverHost = preg_replace('/:\d+$/', '', trim($serverHost));
-    if ($host === $serverHost) {
-        return true;
-    }
-
+    // Compare only against the configured site_url host. HTTP_HOST is
+    // attacker-influenced on installs that don't enforce trusted_hosts, so
+    // it is deliberately not used as a trust anchor here - otherwise an
+    // attacker who controls their own request's Host header could make an
+    // arbitrary $endpoint host "self" just by matching it, bypassing
+    // validate_external_host() entirely.
     $siteUrl = SugarConfig::getInstance()->get('site_url', '');
     if (!empty($siteUrl)) {
         $siteHost = parse_url($siteUrl, PHP_URL_HOST);
@@ -6332,6 +6376,132 @@ function get_external_trusted_hosts(): array {
 }
 
 /**
+ * Extract an embedded IPv4 address from known IPv6 transition-address
+ * formats (IPv4-mapped, IPv4-compatible, NAT64, 6to4, Teredo). Returns null if $ip does not
+ * match any recognized transition format.
+ */
+function extract_embedded_ipv4_from_ipv6(string $ip): ?string {
+    $packed = @inet_pton($ip);
+    if ($packed === false || strlen($packed) !== 16) {
+        return null;
+    }
+
+    // IPv4-mapped: ::ffff:0:0/96
+    if (substr($packed, 0, 10) === str_repeat("\x00", 10) && substr($packed, 10, 2) === "\xff\xff") {
+        return inet_ntop(substr($packed, 12, 4));
+    }
+
+    // NAT64: 64:ff9b::/96
+    if (substr($packed, 0, 12) === "\x00\x64\xff\x9b\x00\x00\x00\x00\x00\x00\x00\x00") {
+        return inet_ntop(substr($packed, 12, 4));
+    }
+
+    // 6to4: 2002::/16 - embedded IPv4 in bytes 2-5
+    if (substr($packed, 0, 2) === "\x20\x02") {
+        return inet_ntop(substr($packed, 2, 4));
+    }
+
+    // IPv4-compatible (deprecated): ::/96
+    if (substr($packed, 0, 12) === str_repeat("\x00", 12)) {
+        return inet_ntop(substr($packed, 12, 4));
+    }
+
+    // Teredo: 2001:0000::/32 - client IPv4 in bytes 12-15, bitwise NOT
+    if (substr($packed, 0, 4) === "\x20\x01\x00\x00") {
+        $tail = substr($packed, 12, 4);
+        $obfuscated = '';
+        for ($i = 0; $i < 4; $i++) {
+            $obfuscated .= chr(~ord($tail[$i]) & 0xFF);
+        }
+        return inet_ntop($obfuscated);
+    }
+
+    return null;
+}
+
+function is_ipv4_in_non_global_range(string $ip): bool {
+    $long = ip2long($ip);
+    if ($long === false) {
+        return false;
+    }
+
+    foreach ([
+        ['100.64.0.0', 10],
+        ['192.0.0.0', 24],
+        ['192.0.2.0', 24],
+        ['198.18.0.0', 15],
+        ['198.51.100.0', 24],
+        ['203.0.113.0', 24],
+        ['224.0.0.0', 4],
+    ] as [$network, $bits]) {
+        $mask = -1 << (32 - $bits);
+        if (($long & $mask) === (ip2long($network) & $mask)) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+/**
+ * Whether a resolved IP is safe to let validate_external_host()/
+ * resolve_validated_external_ip() allow an outbound request to - i.e. not
+ * private/reserved/loopback/link-local, including via an IPv6
+ * transition-address encoding of a private IPv4 address.
+ */
+function is_external_ip_allowed(string $ip): bool {
+    $isValidIPv4 = filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4 | FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE);
+    $isValidIPv6 = filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6 | FILTER_FLAG_NO_RES_RANGE);
+
+    if ($isValidIPv4 !== false && is_ipv4_in_non_global_range($ip)) {
+        $isValidIPv4 = false;
+    }
+
+    // Additional IPv6 private range checks (as FILTER_FLAG_NO_PRIV_RANGE doesn't cover all)
+    if ($isValidIPv6 !== false) {
+        $isValidIPv6 = !preg_match('/^(::1|fe80:|f[cd][0-9a-f]{2}:|fe[c-f][0-9a-f]:)/i', $ip);
+    }
+
+    // IPv6 transition-address formats (IPv4-mapped, NAT64, 6to4, Teredo) are
+    // not always caught by FILTER_FLAG_NO_RES_RANGE or the regex above, so
+    // decode any embedded IPv4 address and range-check it too.
+    if ($isValidIPv6 !== false) {
+        $embeddedIpv4 = extract_embedded_ipv4_from_ipv6($ip);
+        if ($embeddedIpv4 !== null) {
+            $isValidIPv6 = filter_var($embeddedIpv4, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4 | FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false
+                && !is_ipv4_in_non_global_range($embeddedIpv4);
+        }
+    }
+
+    return $isValidIPv4 !== false || $isValidIPv6 !== false;
+}
+
+/**
+ * Restricts a post-action redirect target to a relative path or an absolute URL on the configured site_url host.
+ * Rejects absolute URLs to other hosts or with non-http(s) schemes, protocol-relative ("//host") URLs,
+ * user-info URLs, and backslash-based scheme tricks some browsers normalize as protocol-relative.
+ */
+function isSafeReturnUrl(string $url): bool
+{
+    if (!preg_match('#^([a-zA-Z][a-zA-Z0-9+.-]*:|/{2}|\\\\)#', $url)) {
+        return true;
+    }
+
+    $urlParts = parse_url($url);
+    if ($urlParts === false || empty($urlParts['host']) || isset($urlParts['user']) || isset($urlParts['pass'])) {
+        return false;
+    }
+
+    if (!in_array(strtolower($urlParts['scheme'] ?? ''), ['http', 'https'], true)) {
+        return false;
+    }
+
+    $siteHost = parse_url((string) SugarConfig::getInstance()->get('site_url', ''), PHP_URL_HOST);
+
+    return !empty($siteHost) && strtolower($urlParts['host']) === strtolower($siteHost);
+}
+
+/**
  * Validate external host
  */
 function validate_external_host(string $url): bool {
@@ -6339,13 +6509,20 @@ function validate_external_host(string $url): bool {
     global $log;
 
     // Allow self-referential URLs (site_url and HTTP_HOST)
-    if (isSelfRequest($url)) {
+    if (in_array(strtolower((string) parse_url($url, PHP_URL_SCHEME)), ['http', 'https'], true) && isSelfRequest($url)) {
         return true;
     }
 
     // Allow tmp urls for file uploads for internal tcpdf use
     if (str_starts_with($url, '/tmp') || str_starts_with($url, 'tmp/')) {
-        return true;
+        $tmpDir = realpath(sys_get_temp_dir());
+        $resolved = realpath($url);
+        if ($tmpDir !== false && $resolved !== false
+            && ($resolved === $tmpDir || str_starts_with($resolved, $tmpDir . DIRECTORY_SEPARATOR))) {
+            return true;
+        }
+        $log->security("Invalid external host URL (tmp path escapes tmp dir): $url");
+        return false;
     }
 
     $urlparse = parse_url($url);
@@ -6359,26 +6536,31 @@ function validate_external_host(string $url): bool {
         return false;
     }
 
-    $host = strtolower($urlparse['host']);
+    // strip brackets from a literal IPv6 host (parse_url() keeps them, which
+    // otherwise breaks both gethostbynamel() and filter_var() below)
+    $host = strtolower(trim($urlparse['host'], '[]'));
 
-    // Resolve hostname to IP and validate
-    $ips = @gethostbynamel($host) ?: [filter_var($host, FILTER_VALIDATE_IP)];
+    // Resolve hostname to IP(s) and validate. A host that cannot be resolved
+    // or parsed at all is a failure, not zero entries to silently skip.
+    if ($literalIp = filter_var($host, FILTER_VALIDATE_IP)) {
+        $ips = [$literalIp];
+    } else {
+        $ips = @gethostbynamel($host) ?: [];
+        $aaaaRecords = @dns_get_record($host, DNS_AAAA) ?: [];
+        foreach ($aaaaRecords as $record) {
+            if (!empty($record['ipv6'])) {
+                $ips[] = $record['ipv6'];
+            }
+        }
+    }
+
+    if (empty($ips)) {
+        $log->security("Unable to resolve external host: $url");
+        return false;
+    }
 
     foreach ($ips as $ip) {
-        if ($ip === false) {
-            continue;
-        }
-
-        // Validate IPv4 and IPv6 addresses
-        $isValidIPv4 = filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4 | FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE);
-        $isValidIPv6 = filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6 | FILTER_FLAG_NO_RES_RANGE);
-
-        // Additional IPv6 private range checks (as FILTER_FLAG_NO_PRIV_RANGE doesn't cover all)
-        if ($isValidIPv6 !== false) {
-            $isValidIPv6 = !preg_match('/^(::1|fe80:|fc00:|fd00:)/i', $ip);
-        }
-
-        if ($isValidIPv4 === false && $isValidIPv6 === false) {
+        if (!is_external_ip_allowed($ip)) {
             $log->security("Invalid external host IP address (private/reserved): $url resolves to $ip");
             return false;
         }
@@ -6411,6 +6593,105 @@ function validate_external_host(string $url): bool {
 
     $log->security("Untrusted external Host: $url (host: $host)");
     return false;
+}
+
+/**
+ * Resolve a validated (non-private/non-reserved) IP for a host, so callers
+ * can pin their connection to the exact address that was range-checked
+ * instead of letting the HTTP client re-resolve the hostname independently
+ * (which is what makes DNS-rebinding TOCTOU possible).
+ *
+ * @return string|null the first validated IP, or null if none resolve
+ */
+function resolve_validated_external_ip(string $host): ?string {
+    $host = strtolower(trim($host, '[]'));
+
+    if ($literalIp = filter_var($host, FILTER_VALIDATE_IP)) {
+        $ips = [$literalIp];
+    } else {
+        $ips = @gethostbynamel($host) ?: [];
+        $aaaaRecords = @dns_get_record($host, DNS_AAAA) ?: [];
+        foreach ($aaaaRecords as $record) {
+            if (!empty($record['ipv6'])) {
+                $ips[] = $record['ipv6'];
+            }
+        }
+    }
+
+    foreach ($ips as $ip) {
+        if (is_external_ip_allowed($ip)) {
+            return $ip;
+        }
+    }
+
+    return null;
+}
+
+/**
+ * Fetch an external URL with SSRF protection that survives redirects:
+ * every hop is independently re-validated with validate_external_host(),
+ * and the connection is pinned (via CURLOPT_RESOLVE) to the exact IP that
+ * was range-checked, so the HTTP client can't be tricked into connecting
+ * to a different address than the one that was validated (DNS rebinding).
+ *
+ * @return string|null the response body, or null on failure/blocked host
+ */
+function fetch_external_url_safely(string $url, int $maxRedirects = 5): ?string {
+    global $log;
+
+    for ($hop = 0; $hop <= $maxRedirects; $hop++) {
+        if (validate_external_host($url) === false) {
+            return null;
+        }
+
+        $urlparse = parse_url($url);
+        $host = strtolower(trim($urlparse['host'] ?? '', '[]'));
+        $scheme = strtolower($urlparse['scheme'] ?? '');
+        $port = $urlparse['port'] ?? ($scheme === 'https' ? 443 : 80);
+
+        $pinnedIp = resolve_validated_external_ip($host);
+        if ($pinnedIp === null) {
+            $log->security("Unable to resolve a validated IP for external host: $url");
+            return null;
+        }
+
+        $ch = curl_init();
+        curl_setopt_array($ch, [
+            CURLOPT_URL => $url,
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_HEADER => true,
+            CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_TIMEOUT => 30,
+            CURLOPT_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
+            CURLOPT_REDIR_PROTOCOLS => CURLPROTO_HTTP | CURLPROTO_HTTPS,
+            CURLOPT_RESOLVE => [(str_contains($pinnedIp, ':') ? "$host:$port:[$pinnedIp]" : "$host:$port:$pinnedIp")],
+        ]);
+
+        $response = curl_exec($ch);
+        if ($response === false) {
+            $log->security('Failed to fetch external URL ' . $url . ': ' . curl_error($ch));
+            curl_close($ch);
+            return null;
+        }
+
+        $statusCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $headerSize = curl_getinfo($ch, CURLINFO_HEADER_SIZE);
+        curl_close($ch);
+
+        if (in_array($statusCode, [301, 302, 303, 307, 308], true)) {
+            $headers = substr($response, 0, $headerSize);
+            if (!preg_match('/^Location:\s*(.+?)\s*$/mi', $headers, $matches)) {
+                return null;
+            }
+            $url = trim($matches[1]);
+            continue;
+        }
+
+        return substr($response, $headerSize);
+    }
+
+    $log->security("Too many redirects while fetching external URL: $url");
+    return null;
 }
 
 /**
@@ -6456,12 +6737,27 @@ function isWebToLeadAllowedRedirectHost(string $url): bool {
 
     global $sugar_config;
 
+    $urlParts = parse_url($url);
+
+    if ($urlParts === false || empty($urlParts['host'])) {
+        return false;
+    }
+
+    $scheme = strtolower($urlParts['scheme'] ?? '');
+    if (!in_array($scheme, ['http', 'https'], true)) {
+        return false;
+    }
+
+    if (isset($urlParts['user']) || isset($urlParts['pass'])) {
+        return false;
+    }
+
     $redirectHost = getHostFromUrl($url);
 
     $allowedRedirectHosts = $sugar_config['web_to_lead_allowed_redirect_hosts'] ?? [];
 
     if (empty($allowedRedirectHosts)) {
-        return true;
+        return false;
     }
 
     foreach ($allowedRedirectHosts as $allowedRedirectHost) {

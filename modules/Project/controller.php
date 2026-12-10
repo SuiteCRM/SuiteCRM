@@ -124,11 +124,35 @@ class ProjectController extends SugarController
             SugarApplication::redirect('index.php');
             return;
         }
+
+        $project = BeanFactory::getBean('Project', $_POST['project_id'] ?? '');
+        if (empty($project->id) || !$project->ACLAccess('edit')) {
+            SugarApplication::appendErrorMessage(translate('LBL_NO_ACCESS', 'ACL'));
+            SugarApplication::redirect('index.php');
+            return;
+        }
+
+        $task_id = $_POST['task_id'] ?? '';
+        if ($this->IsNullOrEmptyString($task_id)) {
+            $taskBean = BeanFactory::newBean('ProjectTask');
+        } else {
+            $taskBean = BeanFactory::getBean('ProjectTask', $task_id);
+            if (empty($taskBean->id)) {
+                SugarApplication::appendErrorMessage(translate('LBL_NO_ACCESS', 'ACL'));
+                SugarApplication::redirect('index.php');
+                return;
+            }
+        }
+        if (!$taskBean->ACLAccess('edit')) {
+            SugarApplication::appendErrorMessage(translate('LBL_NO_ACCESS', 'ACL'));
+            SugarApplication::redirect('index.php');
+            return;
+        }
+
         $db = DBManagerFactory::getInstance();
         $task_name = $_POST['task_name'];
-        $project_id = $db->quote($_POST['project_id']);
+        $project_id = $db->quote($project->id);
         $override_business_hours = (int)$_POST['override_business_hours'];
-        $task_id = $_POST['task_id'] ?? '';
         $predecessor = $_POST['predecessor'];
         $rel_type = $_POST['rel_type'];
         $resource = $_POST['resource'];
@@ -322,10 +346,16 @@ class ProjectController extends SugarController
         //create object/array from json data
         $orderArray = json_decode($jArray, true);
 
+        if (!is_array($orderArray)) {
+            return;
+        }
+
         foreach ($orderArray as $id => $order_number) {
-            $task = BeanFactory::newBean('ProjectTask');
-            $task->retrieve($id);
-            $task->order_number = $order_number;
+            $task = BeanFactory::getBean('ProjectTask', $id);
+            if (empty($task->id) || !$task->ACLAccess('edit')) {
+                continue;
+            }
+            $task->order_number = (int)$order_number;
             $task->save();
         }
     }

@@ -329,17 +329,16 @@ class jjwg_MapsController extends SugarController
             $list->retrieve($list_id);
             $result['list']['name'] = $list->name;
         }
+        $listEditable = !empty($list->id) && $list_id == $list->id && $list->ACLAccess('edit');
+
         // Selected Area IDs - Validate
-        if (is_string($_POST['selected_ids'])) {
-            $_POST['selected_ids'] = explode(',', $_POST['selected_ids']);
+        $posted_ids = isset($_POST['selected_ids']) ? $_POST['selected_ids'] : array();
+        if (is_string($posted_ids)) {
+            $posted_ids = explode(',', $posted_ids);
         }
-        $selected_ids = array();
-        foreach ($_POST['selected_ids'] as $sel_id) {
-            if (is_guid($sel_id)) {
-                $selected_ids[] = $sel_id;
-            }
+        if (!is_array($posted_ids)) {
+            $posted_ids = array();
         }
-        $result['selected_ids'] = $selected_ids;
 
         // Display Module Type
         $module_type = '';
@@ -350,7 +349,21 @@ class jjwg_MapsController extends SugarController
             $this->display_object = get_module_info($module_type);
         }
 
-        if (!empty($list) && $list_id == $list->id && !empty($selected_ids) && !empty($this->display_object) &&
+        $selected_ids = array();
+        if (!empty($this->display_object)) {
+            foreach ($posted_ids as $sel_id) {
+                if (!is_string($sel_id) || !is_guid($sel_id)) {
+                    continue;
+                }
+                $selected = BeanFactory::getBean($this->display_object->module_name, $sel_id);
+                if (!empty($selected->id) && $selected->ACLAccess('view')) {
+                    $selected_ids[] = $selected->id;
+                }
+            }
+        }
+        $result['selected_ids'] = $selected_ids;
+
+        if ($listEditable && !empty($selected_ids) && !empty($this->display_object) &&
                 in_array($this->display_object->module_name, array('Accounts', 'Contacts', 'Leads', 'Prospects', 'Users'))) {
             $object_name = $this->display_object->object_name;
             $result['object_name'] = $object_name;
@@ -410,12 +423,22 @@ class jjwg_MapsController extends SugarController
         // Define display object
         $this->display_object = get_module_info($module_type);
 
+        if (!ACLController::checkAccess($module_type, 'list', true) || !ACLController::checkAccess($module_type, 'export', true)) {
+            ACLController::displayNoAccess(false);
+            sugar_cleanup(true);
+        }
+
         // Find the Items to Geocode - Get Geocode Addresses Result
         $display_result = $this->bean->getGeocodeAddressesResult($this->display_object->table_name, $this->settings['export_addresses_limit']);
 
         $address_data[] = array('address', 'lat', 'lng');
         // Iterate through the display rows
         while ($display = $this->bean->db->fetchByAssoc($display_result)) {
+            $rowBean = BeanFactory::newBean($module_type);
+            $rowBean->populateFromRow($display);
+            if (empty($rowBean->id) || !$rowBean->ACLAccess('view')) {
+                continue;
+            }
 
             // Get address info array (address, status, lat, lng) from defineMapsAddress()
             // This will provide a related address & optionally a status, lat and lng from an account or other object
@@ -981,12 +1004,19 @@ class jjwg_MapsController extends SugarController
 
         // Get Prospect List Array Dropdown
         $list = get_module_info('ProspectLists');
-        $list_query = $list->create_list_query('prospect_lists.name', '1=1', 0);
-        $list_result = $list->db->query($list_query);
         $list_array = array();
-        while ($alist = $list->db->fetchByAssoc($list_result)) {
-            if (!empty($alist['name']) && !empty($alist['id'])) {
-                $list_array[$alist['id']] = $alist['name'];
+        if (ACLController::checkAccess('ProspectLists', 'edit', true)) {
+            $list_query = $list->create_list_query('prospect_lists.name', '1=1', 0);
+            $list_result = $list->db->query($list_query);
+            while ($alist = $list->db->fetchByAssoc($list_result)) {
+                if (empty($alist['name']) || empty($alist['id'])) {
+                    continue;
+                }
+                $listRow = BeanFactory::newBean('ProspectLists');
+                $listRow->populateFromRow($alist);
+                if ($listRow->ACLAccess('edit')) {
+                    $list_array[$alist['id']] = $alist['name'];
+                }
             }
         }
         $this->bean->list_array = $list_array;

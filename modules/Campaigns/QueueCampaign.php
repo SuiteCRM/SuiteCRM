@@ -60,6 +60,10 @@ global $mod_strings;
 
 $campaign = BeanFactory::newBean('Campaigns');
 $campaign->retrieve($_REQUEST['record']);
+if (empty($campaign->id) || !$campaign->ACLAccess('edit')) {
+    $GLOBALS['log']->security('QueueCampaign: access denied for campaign queueing');
+    throw new RuntimeException('Access denied.');
+}
 $err_messages=array();
 
 $test=false;
@@ -95,6 +99,10 @@ foreach ($_POST['mass'] as $message_id) {
 
     $marketing = BeanFactory::newBean('EmailMarketing');
     $marketing->retrieve($message_id);
+    if (empty($marketing->id) || $marketing->campaign_id !== $campaign->id || !$marketing->ACLAccess('edit')) {
+        $GLOBALS['log']->security('QueueCampaign: access denied for email marketing record');
+        throw new RuntimeException('Access denied.');
+    }
 
     //make sure that the marketing message has a mailbox.
     //
@@ -131,7 +139,7 @@ foreach ($_POST['mass'] as $message_id) {
     } else {
         $query="select email_marketing_prospect_lists.* FROM email_marketing_prospect_lists ";
         $query.=" inner join prospect_lists on prospect_lists.id = email_marketing_prospect_lists.prospect_list_id";
-        $query.=" WHERE prospect_lists.deleted=0 and email_marketing_id = '$message_id' and email_marketing_prospect_lists.deleted=0";
+        $query.=" WHERE prospect_lists.deleted=0 and email_marketing_id = '{$marketing->id}' and email_marketing_prospect_lists.deleted=0";
 
         if ($test) {
             $query.=" AND prospect_lists.list_type='test'";
@@ -144,14 +152,14 @@ foreach ($_POST['mass'] as $message_id) {
         $prospect_list_id=$row['prospect_list_id'];
 
         //delete all messages for the current campaign and current email marketing message.
-        $delete_emailman_query="delete from emailman where campaign_id='{$campaign->id}' and marketing_id='{$message_id}' and list_id='{$prospect_list_id}'";
+        $delete_emailman_query="delete from emailman where campaign_id='{$campaign->id}' and marketing_id='{$marketing->id}' and list_id='{$prospect_list_id}'";
         $campaign->db->query($delete_emailman_query);
         $auto = $campaign->db->getAutoIncrementSQL("emailman", "id");
 
         $insert_query= "INSERT INTO emailman (date_entered, user_id, campaign_id, marketing_id,list_id, related_id, related_type, send_date_time";
         $insert_query.= empty($auto)?"":",id";
         $insert_query.=')';
-        $insert_query.= " SELECT $current_date,'{$current_user->id}',plc.campaign_id,'{$message_id}',plp.prospect_list_id, plp.related_id, plp.related_type,{$send_date_time}";
+        $insert_query.= " SELECT $current_date,'{$current_user->id}',plc.campaign_id,'{$marketing->id}',plp.prospect_list_id, plp.related_id, plp.related_type,{$send_date_time}";
         $insert_query.= empty($auto)?"":",$auto";
         $insert_query.= " FROM prospect_lists_prospects plp ";
         $insert_query.= "INNER JOIN prospect_list_campaigns plc ON plc.prospect_list_id = plp.prospect_list_id ";

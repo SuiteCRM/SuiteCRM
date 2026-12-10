@@ -325,6 +325,12 @@ class ParserLabel
                 $relationships_basepath = 'custom/Extension/modules/relationships/language';
                 mkdir_recursive($relationships_basepath);
 
+                if (!validate_safe_path((string) $_POST['lhs_module'])) {
+                    static::$logger->fatal('Rejected invalid lhs_module for relationship label write: ' . $_POST['lhs_module']);
+
+                    return false;
+                }
+
                 $headerString = "<?php\n//THIS FILE IS AUTO GENERATED, DO NOT MODIFY\n";
                 $out = $headerString;
 

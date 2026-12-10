@@ -9,7 +9,7 @@ use League\OAuth2\Server\Repositories\UserRepositoryInterface;
 #[\AllowDynamicProperties]
 class UserRepository implements UserRepositoryInterface
 {
-    private const DUMMY_HASH = 'c5673848f2e5767db3f8f0f2f12cd60f';
+    private const DUMMY_HASH = '$2y$12$APL1Q/ulvuB.s7diJ7zSCu.eA5qcbsnErEL4tgmh4C3Gl1vYNrhne';
 
     /**
      * @var BeanManager
@@ -49,7 +49,7 @@ class UserRepository implements UserRepositoryInterface
         // password was wrong - neither should be inferable from the outside.
         $passwordValid = \User::checkPassword($password, $passwordHash);
 
-        if (!$userFound || !$passwordValid) {
+        if (!$userFound || !$passwordValid || (!empty($user->factor_auth) && !\AuthenticationController::isInsecureApiAuthAllowed())) {
             throw new \InvalidArgumentException('Invalid username or password.');
         }
 

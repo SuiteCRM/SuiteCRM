@@ -135,6 +135,13 @@ if(!$isLink && empty($isPasswordGenerationActive)) {
 // Create URL
 if ($isLink) {
     global $timedate;
+    $lastGenerated = $usr->db->getOne(
+        "SELECT MAX(date_generated) FROM users_password_link WHERE user_id = '" . $usr->db->quote($usr->id) . "' AND COALESCE(deleted, 0) = 0"
+    );
+    if ($lastGenerated && strtotime($lastGenerated . ' UTC') + 60 > time()) {
+        echo '1';
+        return;
+    }
     $guid = create_guid();
     $key = create_guid();
     $hashedKey = User::getPasswordHash($key);

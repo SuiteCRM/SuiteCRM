@@ -133,7 +133,8 @@ class Role extends SugarBean
 
     public function clear_user_relationship($role_id, $user_id)
     {
-        $query = "DELETE FROM roles_users WHERE role_id='$role_id' AND user_id='$user_id'";
+        $query = 'DELETE FROM roles_users WHERE role_id=' . $this->db->quoted($role_id)
+            . ' AND user_id=' . $this->db->quoted($user_id);
         $this->db->query($query);
     }
 

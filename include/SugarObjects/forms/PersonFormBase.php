@@ -225,7 +225,8 @@ abstract class PersonFormBase extends FormBase
         $emails = array();
         $emailStr = '';
         while (isset($_POST["{$this->moduleName}{$count}emailAddress{$count}"])) {
-            $emailStr .= ",'" . strtoupper(trim($_POST["{$this->moduleName}{$count}emailAddress" . $count++])) . "'";
+            $emailValue = strtoupper(trim($_POST["{$this->moduleName}{$count}emailAddress" . $count++]));
+            $emailStr .= "," . $db->quoted($emailValue);
         } //while
 
         if (!empty($emailStr)) {

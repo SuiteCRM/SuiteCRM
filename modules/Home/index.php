@@ -206,7 +206,8 @@ foreach ($pages[$activePage]['columns'] as $colNum => $column) {
     foreach ($column['dashlets'] as $num => $id) {
         // clint - fixes bug #20398
         // only display dashlets that are from visibile modules and that the user has permission to list
-        if (!empty($id) && isset($dashlets[$id]) && is_file($dashlets[$id]['fileLocation'])) {
+        $dashletMeta = !empty($id) && isset($dashlets[$id]) ? MySugar::resolveRegisteredDashlet($dashlets[$id]) : null;
+        if ($dashletMeta !== null && is_file($dashletMeta['file'])) {
             $module = 'Home';
             if (!empty($dashletsFiles[$dashlets[$id]['className']]['module'])) {
                 $module = $dashletsFiles[$dashlets[$id]['className']]['module'];
@@ -220,10 +221,10 @@ foreach ($pages[$activePage]['columns'] as $colNum => $column) {
             $myDashlet = new MySugar($module);
 
             if ($myDashlet->checkDashletDisplay()) {
-                require_once($dashlets[$id]['fileLocation']);
+                require_once($dashletMeta['file']);
 
 
-                $dashlet = new $dashlets[$id]['className']($id, (isset($dashlets[$id]['options']) ? $dashlets[$id]['options'] : array()));
+                $dashlet = new $dashletMeta['class']($id, (isset($dashlets[$id]['options']) ? $dashlets[$id]['options'] : array()));
                 // Need to add support to dynamically display/hide dashlets
                 // If it has a method 'shouldDisplay' we will call it to see if we should display it or not
                 if (method_exists($dashlet, 'shouldDisplay')) {

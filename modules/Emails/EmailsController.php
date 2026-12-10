@@ -336,6 +336,10 @@ class EmailsController extends SugarController
 
             $focusName = $request['parent_type'];
             $focus = BeanFactory::getBean($focusName, $request['parent_id']);
+            if (!$focus || empty($focus->id) || !$focus->ACLAccess('view')) {
+                $this->log('Email variables are not replaced because the parent record is not accessible.', 'security');
+                return $email;
+            }
             if ($email->module_dir == 'Accounts') {
                 $focusName = 'Accounts';
             }
@@ -442,10 +446,25 @@ class EmailsController extends SugarController
      */
     public function action_DeleteDraft()
     {
+        $this->view = 'deletedraftemail';
+
+        if (empty($_REQUEST['record'])) {
+            $this->bean->status = 'draft';
+            return;
+        }
+
+        if (empty($this->bean->id)
+            || empty($this->bean->fetched_row)
+            || ($this->bean->fetched_row['status'] ?? '') !== 'draft'
+            || !$this->bean->ACLAccess('delete')
+        ) {
+            ACLController::displayNoAccess(true);
+            sugar_cleanup(true);
+        }
+
         $this->bean->deleted = '1';
         $this->bean->status = 'draft';
         $this->bean->save();
-        $this->view = 'deletedraftemail';
     }
 
 
@@ -492,8 +511,9 @@ class EmailsController extends SugarController
         if (!empty($_REQUEST['id'])) {
             $bean = BeanFactory::getBean('Emails', $_REQUEST['id']);
             $data['draft'] = $bean->status == 'draft' ? 1 : 0;
-            if (!$attachmentBeans = BeanFactory::getBean('Notes')
-                ->get_full_list('', "parent_id = '" . $_REQUEST['id'] . "'")) {
+            $notesBean = BeanFactory::getBean('Notes');
+            if (!$attachmentBeans = $notesBean
+                ->get_full_list('', "parent_id = '" . $notesBean->db->quote($_REQUEST['id']) . "'")) {
                 LoggerManager::getLogger()->warn('No attachment Note for selected Email.');
             } else {
                 foreach ($attachmentBeans as $attachmentBean) {
@@ -829,6 +849,10 @@ class EmailsController extends SugarController
         if (isset($request['record']) && !empty($request['record'])) {
             $parent_name = $this->bean->parent_name;
             $this->bean->retrieve($request['record']);
+            if (empty($this->bean->id) || !$this->bean->ACLAccess('view')) {
+                ACLController::displayNoAccess(true);
+                sugar_cleanup(true);
+            }
         } else {
             $inboundEmail = BeanFactory::getBean('InboundEmail', $db->quote($request['inbound_email_record']));
             $inboundEmail->connectMailserver();

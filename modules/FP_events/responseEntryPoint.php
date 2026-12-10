@@ -9,6 +9,16 @@ if (!defined('sugarEntry') || !sugarEntry) {
     $delegate_id =$db->quote( $_GET['delegate'] ?? '');
     $type = $db->quote($_GET['type'] ?? '');
     $response = $db->quote($_GET['response'] ?? '');
+    $token = $_GET['token'] ?? '';
+
+    global $sugar_config;
+    $expected_token = hash_hmac('sha256',
+        $even_id . ':' . $delegate_id . ':' . $type . ':' . $response,
+        $sugar_config['unique_key']
+    );
+    if (!hash_equals($expected_token, $token)) {
+        die('Invalid or expired invitation link. Please contact the event organiser.');
+    }
 
     //get event
     $event = BeanFactory::newBean('FP_events');

@@ -111,12 +111,24 @@ class SugarSQLValidate
     }
 
     /**
-     * Prohibited functions
+     * Functions permitted in query/order_by expressions
      * @var array
      */
-    protected $bad_functions = array("benchmark", "encode", "sleep",
-    "generate_series", "load_file", "sys_eval", "user_name",
-    "xp_cmdshell", "sys_exec", "sp_replwritetovarbin");
+    protected $allowed_functions = array(
+        'lower', 'upper', 'concat', 'concat_ws', 'ifnull', 'coalesce', 'nullif',
+        'date', 'year', 'month', 'day', 'trim', 'ltrim', 'rtrim', 'length', 'char_length');
+
+    public function __construct()
+    {
+        $extra = isset($GLOBALS['sugar_config']['sql_validate_allowed_functions']) ? $GLOBALS['sugar_config']['sql_validate_allowed_functions'] : array();
+        if (is_array($extra)) {
+            foreach ($extra as $function) {
+                if (is_string($function) && trim($function) !== '') {
+                    $this->allowed_functions[] = strtolower(trim($function));
+                }
+            }
+        }
+    }
 
     /**
      * Validate parsed SQL expression
@@ -125,7 +137,10 @@ class SugarSQLValidate
      */
     protected function validateExpression($expr, $allow_some_subqueries = false)
     {
-        foreach ($expr as $term) {
+        $terms = array_values($expr);
+        $termCount = count($terms);
+        for ($i = 0; $i < $termCount; $i++) {
+            $term = $terms[$i];
             if (!is_array($term)) {
                 continue;
             }
@@ -148,18 +163,25 @@ class SugarSQLValidate
                 // constants are OK, expressions checked above
                 continue;
             }
-            if ($term['expr_type'] == 'function') {
-                // prohibit some functions
-                if (in_array(strtolower($term['base_expr']), $this->bad_functions)) {
+
+            $next = isset($terms[$i + 1]) ? $terms[$i + 1] : null;
+            $isDisguisedFunctionCall = $term['expr_type'] == 'colref'
+                && is_array($next)
+                && isset($next['expr_type']) && $next['expr_type'] == 'expression'
+                && isset($next['base_expr'][0]) && $next['base_expr'][0] == '(';
+
+            if ($term['expr_type'] == 'function' || $isDisguisedFunctionCall) {
+                // only explicitly allow-listed functions may be used
+                if (!in_array(strtolower($term['base_expr']), $this->allowed_functions)) {
                     $GLOBALS['log']->debug("validation failed function");
                     return false;
                 }
-            }
-            if ($term['expr_type'] == 'colref' && !$this->validateColumnName($term['base_expr'])) {
+            } elseif ($term['expr_type'] == 'colref' && !$this->validateColumnName($term['base_expr'])) {
                 // check column names
                 $GLOBALS['log']->debug("validation failed column name");
                 return false;
             }
+
             if (!empty($term['alias']) && $term['alias'] != $term['base_expr'] && $term['alias'] != "`".$term['base_expr']."`") {
                 $GLOBALS['log']->debug("validation failed alias: ".var_export($term, true));
                 return false;
@@ -177,7 +199,6 @@ class SugarSQLValidate
         'email_addresses' => true,
         'emails' => true,
         'emails_beans' => true,
-        'emails_text' => true,
         'teams' => true,
         'team_sets_teams' => true);
 

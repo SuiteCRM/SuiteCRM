@@ -72,6 +72,19 @@ class OAuthToken extends SugarBean
     public const ACCESS = 2;
     public const INVALID = 3;
 
+    public function ACLAccess($view, $is_owner = 'not_set', $in_group = 'not_set')
+    {
+        global $current_user;
+        if (is_admin($current_user)) {
+            return true;
+        }
+        $restricted = array('list', 'index', 'listview', 'view', 'detail', 'detailview', 'edit', 'editview', 'popupeditview', 'save', 'export', 'import', 'massupdate');
+        if (in_array(strtolower((string) $view), $restricted, true)) {
+            return false;
+        }
+        return parent::ACLAccess($view, $is_owner, $in_group);
+    }
+
     public function __construct($token='', $secret='')
     {
         parent::__construct();

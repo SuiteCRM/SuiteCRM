@@ -88,6 +88,18 @@ function openQuickCreateModal(module, paramStr, fromAddr) {
   });
 }
 
+$(document).on('click', '.qcEmailQuickCreateBtn', function () {
+  var $btn = $(this);
+  var module = $btn.data('qc-module');
+  var field = $btn.data('qc-field');
+  var value = $btn.data('qc-value') || '';
+  var fromAddrName = $btn.data('qc-from') || '';
+
+  var prefillGet = '&' + field + '=' + encodeURIComponent(value);
+
+  openQuickCreateModal(module, prefillGet, fromAddrName);
+});
+
 function submitQuickCreateForm(parentId) {
   var _form = document.getElementById('EditView');
   _form.action.value = 'Save';

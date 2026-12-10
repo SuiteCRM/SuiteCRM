@@ -189,6 +189,11 @@ class SoapHelperWebServices
         if ($user->authenticate_user($password)) {
             // we also need to set the current_user.
             $user->retrieve($user->id);
+            if (!empty($user->factor_auth) && !AuthenticationController::isInsecureApiAuthAllowed()) {
+                $GLOBALS['log']->security('FACTOR AUTH: API login refused for user ' . $user->id . ', two factor authentication is enabled');
+
+                return false;
+            }
             $current_user = $user;
 
             $GLOBALS['log']->info('End: SoapHelperWebServices->validate_user - validation passed');
@@ -198,6 +203,12 @@ class SoapHelperWebServices
             $password = $this->decrypt_string($password);
             if ($authController->login($user_name, $password) && isset($_SESSION['authenticated_user_id'])) {
                 $user->retrieve($_SESSION['authenticated_user_id']);
+                if (!empty($user->factor_auth) && !AuthenticationController::isInsecureApiAuthAllowed()) {
+                    $GLOBALS['log']->security('FACTOR AUTH: API login refused for user ' . $user->id . ', two factor authentication is enabled');
+                    unset($_SESSION['authenticated_user_id'], $_SESSION['user_factor_authenticated']);
+
+                    return false;
+                }
                 $current_user = $user;
                 $GLOBALS['log']->info('End: SoapHelperWebServices->validate_user - validation passed');
 
@@ -418,6 +429,9 @@ class SoapHelperWebServices
         global $modInvisList;
 
         foreach ($modInvisList as $invis) {
+            if (!is_admin($user) && in_array($invis, ['OAuth2Tokens', 'OAuth2Clients', 'OAuth2AuthCodes'], true)) {
+                continue;
+            }
             $modules[$invis] = 'read_only';
         }
 
@@ -443,6 +457,9 @@ class SoapHelperWebServices
         $GLOBALS['log']->info('Begin: SoapHelperWebServices->check_modules_access');
         if (!isset($_SESSION['avail_modules'])) {
             $_SESSION['avail_modules'] = $this->get_user_module_list($user);
+        }
+        if (!is_admin($user) && in_array($module_name, array('ACLRoles', 'ACLActions'), true)) {
+            return false;
         }
         if (isset($_SESSION['avail_modules'][$module_name])) {
             if ($action == 'write' && $_SESSION['avail_modules'][$module_name] == 'read_only') {
@@ -704,6 +721,9 @@ class SoapHelperWebServices
             }
             $list = array();
             foreach ($related_beans as $id => $bean) {
+                if (!$bean->ACLAccess('view') || !$bean->ACLAccess('list')) {
+                    continue;
+                }
                 $row = array();
                 //Create a list of field/value rows based on $link_module_fields
 
@@ -825,17 +845,42 @@ class SoapHelperWebServices
 
             return false;
         } // if
+        global $current_user;
+        if (!is_admin($current_user) && ACLController::isPrivilegeGrantingRelationship($module_name, $link_field_name)) {
+            $GLOBALS['log']->security('SoapHelperWebServices->new_handle_set_relationship - blocked non-admin change to a privilege-granting relationship');
+            $GLOBALS['log']->info('End: SoapHelperWebServices->new_handle_set_relationship');
+
+            return false;
+        }
         $class_name = $beanList[$module_name];
         require_once($beanFiles[$class_name]);
         $mod = new $class_name();
         $mod->retrieve($module_id);
-        if (!$mod->ACLAccess('DetailView')) {
+        if (!$mod->ACLAccess('edit')) {
             $GLOBALS['log']->info('End: SoapHelperWebServices->new_handle_set_relationship');
 
             return false;
         }
 
         if ($mod->load_relationship($link_field_name)) {
+            $relatedModuleName = $mod->$link_field_name->getRelatedModuleName();
+            if (empty($relatedModuleName) || empty($beanList[$relatedModuleName]) || empty($beanFiles[$beanList[$relatedModuleName]])) {
+                $GLOBALS['log']->info('End: SoapHelperWebServices->new_handle_set_relationship');
+
+                return false;
+            }
+            $relatedClass = $beanList[$relatedModuleName];
+            require_once($beanFiles[$relatedClass]);
+            foreach ($related_ids as $relatedId) {
+                $relatedBean = new $relatedClass();
+                $relatedBean->retrieve($relatedId);
+                if (!$relatedBean->ACLAccess('view')) {
+                    $GLOBALS['log']->info('End: SoapHelperWebServices->new_handle_set_relationship');
+
+                    return false;
+                }
+            } // foreach
+
             if (!$delete) {
                 $name_value_pair = array();
                 if (!empty($name_value_list)) {
@@ -901,6 +946,9 @@ class SoapHelperWebServices
                     continue;
                 }
                 if (!empty($seed->field_name_map[$value['name']]['sensitive'])) {
+                    continue;
+                }
+                if (is_protected_web_service_field($value['name'])) {
                     continue;
                 }
                 $seed->{$value['name']} = $val;

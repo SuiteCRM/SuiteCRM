@@ -102,6 +102,17 @@ class ExternalOAuthProvider extends Basic
             throw new RuntimeException('Access Denied');
         }
 
+        foreach ([$this->url_authorize ?? '', $this->url_access_token ?? ''] as $urlField) {
+            if ($urlField !== '' && validate_external_host($urlField) === false) {
+                throw new RuntimeException('Invalid provider URL');
+            }
+        }
+        foreach ($this->getExtraProviderParams() as $key => $value) {
+            if (is_string($value) && $value !== '' && stripos((string) $key, 'url') !== false && validate_external_host($value) === false) {
+                throw new RuntimeException('Invalid provider URL');
+            }
+        }
+
         $this->keepWriteOnlyFieldValues();
 
 

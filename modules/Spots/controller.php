@@ -93,9 +93,29 @@ class SpotsController extends SugarController
      */
     public function buildSpotsAccessQuery(SugarBean $module, $alias)
     {
+        if (!ACLController::checkAccess($module->module_dir, 'list', true)) {
+            return ' AND 1=0';
+        }
+
         $module->table_name = $alias;
 
         return $module->buildAccessWhere('list');
+    }
+
+    /**
+     * @param string[] $modules the modules the data file is built from
+     *
+     * @return bool true when the current user may list every one of the modules
+     */
+    protected function canListModules(array $modules)
+    {
+        foreach ($modules as $module) {
+            if (!ACLController::checkAccess($module, 'list', true)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -105,9 +125,14 @@ class SpotsController extends SugarController
      */
     public function action_getAccountsSpotsData()
     {
+        if (!ACLController::checkAccess('Spots', 'list', true)) {
+            ACLController::displayNoAccess();
+            return;
+        }
+
         $userId = $_SESSION['authenticated_user_id'];
         $fileLocation = $this->spotFilePath.$userId.'_'.$this->accountsFileName;
-        if (file_exists($fileLocation) && (time() - filemtime($fileLocation) < $this->spotsStaleTime)) {
+        if (file_exists($fileLocation) && (time() - filemtime($fileLocation) < $this->spotsStaleTime) && $this->canListModules(array('Accounts'))) {
             echo file_get_contents($fileLocation);
         } else {
             $this->action_createAccountsSpotsData($fileLocation);
@@ -161,9 +186,14 @@ EOF;
      */
     public function action_getLeadsSpotsData()
     {
+        if (!ACLController::checkAccess('Spots', 'list', true)) {
+            ACLController::displayNoAccess();
+            return;
+        }
+
         $userId = $_SESSION['authenticated_user_id'];
         $fileLocation = $this->spotFilePath.$userId.'_'.$this->leadsFileName;
-        if (file_exists($fileLocation) && (time() - filemtime($fileLocation) < $this->spotsStaleTime)) {
+        if (file_exists($fileLocation) && (time() - filemtime($fileLocation) < $this->spotsStaleTime) && $this->canListModules(array('Leads', 'Users', 'Campaigns'))) {
             echo file_get_contents($fileLocation);
         } else {
             $this->action_createLeadsSpotsData($fileLocation);
@@ -266,9 +296,14 @@ EOF;
      */
     public function action_getSalesSpotsData()
     {
+        if (!ACLController::checkAccess('Spots', 'list', true)) {
+            ACLController::displayNoAccess();
+            return;
+        }
+
         $userId = $_SESSION['authenticated_user_id'];
         $fileLocation = $this->spotFilePath.$userId.'_'.$this->salesFileName;
-        if (file_exists($fileLocation) && (time() - filemtime($fileLocation) < $this->spotsStaleTime)) {
+        if (file_exists($fileLocation) && (time() - filemtime($fileLocation) < $this->spotsStaleTime) && $this->canListModules(array('Opportunities', 'Accounts', 'Users', 'Campaigns'))) {
             echo file_get_contents($fileLocation);
         } else {
             $this->action_createSalesSpotsData($fileLocation);
@@ -398,9 +433,14 @@ EOF;
      */
     public function action_getServiceSpotsData()
     {
+        if (!ACLController::checkAccess('Spots', 'list', true)) {
+            ACLController::displayNoAccess();
+            return;
+        }
+
         $userId = $_SESSION['authenticated_user_id'];
         $fileLocation = $this->spotFilePath.$userId.'_'.$this->servicesFileName;
-        if (file_exists($fileLocation) && (time() - filemtime($fileLocation) < $this->spotsStaleTime)) {
+        if (file_exists($fileLocation) && (time() - filemtime($fileLocation) < $this->spotsStaleTime) && $this->canListModules(array('Cases', 'Accounts', 'Users'))) {
             echo file_get_contents($fileLocation);
         } else {
             $this->action_createServiceSpotsData($fileLocation);
@@ -511,9 +551,14 @@ EOF;
      */
     public function action_getActivitiesSpotsData()
     {
+        if (!ACLController::checkAccess('Spots', 'list', true)) {
+            ACLController::displayNoAccess();
+            return;
+        }
+
         $userId = $_SESSION['authenticated_user_id'];
         $fileLocation = $this->spotFilePath.$userId.'_'.$this->activitiesFileName;
-        if (file_exists($fileLocation) && (time() - filemtime($fileLocation) < $this->spotsStaleTime)) {
+        if (file_exists($fileLocation) && (time() - filemtime($fileLocation) < $this->spotsStaleTime) && $this->canListModules(array('Calls', 'Meetings', 'Tasks'))) {
             echo file_get_contents($fileLocation);
         } else {
             $this->action_createActivitiesSpotsData($fileLocation);
@@ -651,9 +696,14 @@ EOF;
      */
     public function action_getMarketingSpotsData()
     {
+        if (!ACLController::checkAccess('Spots', 'list', true)) {
+            ACLController::displayNoAccess();
+            return;
+        }
+
         $userId = $_SESSION['authenticated_user_id'];
         $fileLocation = $this->spotFilePath.$userId.'_'.$this->marketingsFileName;
-        if (file_exists($fileLocation) && (time() - filemtime($fileLocation) < $this->spotsStaleTime)) {
+        if (file_exists($fileLocation) && (time() - filemtime($fileLocation) < $this->spotsStaleTime) && $this->canListModules(array('Opportunities', 'Users', 'Accounts', 'Campaigns'))) {
             echo file_get_contents($fileLocation);
         } else {
             $this->action_createMarketingSpotsData($fileLocation);
@@ -766,9 +816,14 @@ EOF;
      */
     public function action_getMarketingActivitySpotsData()
     {
+        if (!ACLController::checkAccess('Spots', 'list', true)) {
+            ACLController::displayNoAccess();
+            return;
+        }
+
         $userId = $_SESSION['authenticated_user_id'];
         $fileLocation = $this->spotFilePath.$userId.'_'.$this->marketingActivitiesFileName;
-        if (file_exists($fileLocation) && (time() - filemtime($fileLocation) < $this->spotsStaleTime)) {
+        if (file_exists($fileLocation) && (time() - filemtime($fileLocation) < $this->spotsStaleTime) && $this->canListModules(array('Campaigns'))) {
             echo file_get_contents($fileLocation);
         } else {
             $this->action_createMarketingActivitySpotsData($fileLocation);
@@ -828,9 +883,14 @@ EOF;
      */
     public function action_getQuotesSpotsData()
     {
+        if (!ACLController::checkAccess('Spots', 'list', true)) {
+            ACLController::displayNoAccess();
+            return;
+        }
+
         $userId = $_SESSION['authenticated_user_id'];
         $fileLocation = $this->spotFilePath.$userId.'_'.$this->quotesFileName;
-        if (file_exists($fileLocation) && (time() - filemtime($fileLocation) < $this->spotsStaleTime)) {
+        if (file_exists($fileLocation) && (time() - filemtime($fileLocation) < $this->spotsStaleTime) && $this->canListModules(array('Opportunities', 'AOS_Quotes', 'Accounts', 'Contacts', 'AOS_Products_Quotes', 'Users', 'AOS_Product_Categories', 'AOS_Products'))) {
             echo file_get_contents($fileLocation);
         } else {
             $this->action_createQuotesSpotsData($fileLocation);

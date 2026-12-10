@@ -121,6 +121,10 @@ class SugarWebServiceImplv3 extends SugarWebServiceImpl
             }
         }
 
+        if ($success && $authController->isFactorAuthApiLoginBlocked()) {
+            $success = false;
+        }
+
         if ($success) {
             session_start();
             global $current_user;
@@ -435,16 +439,12 @@ class SugarWebServiceImplv3 extends SugarWebServiceImpl
                 require_once $beanFiles[$beanName] ;
                 $seed = new $beanName();
                 require_once 'include/SearchForm/SearchForm2.php' ;
-                if ($beanName == "User"
-                    || $beanName == "ProjectTask"
-                    ) {
-                    if (!self::$helperObject->check_modules_access($current_user, $seed->module_dir, 'read')) {
-                        continue;
-                    } // if
-                    if (!$seed->ACLAccess('ListView')) {
-                        continue;
-                    } // if
-                }
+                if (!self::$helperObject->check_modules_access($current_user, $seed->module_dir, 'read')) {
+                    continue;
+                } // if
+                if (!$seed->ACLAccess('ListView')) {
+                    continue;
+                } // if
 
                 if ($beanName != "User"
                     && $beanName != "ProjectTask"

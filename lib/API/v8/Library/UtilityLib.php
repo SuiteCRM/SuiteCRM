@@ -59,7 +59,7 @@ class UtilityLib
         $username = $postData['username'];
         $password = $postData['password'];
 
-        if ($authController->login($username, $password, ['passwordEncrypted' => false])) {
+        if ($authController->login($username, $password, ['passwordEncrypted' => false]) && !$authController->isFactorAuthApiLoginBlocked()) {
             $usr = new \user();
 
             return ['loginApproved' => true, 'userId' => $usr->retrieve_user_id($username)];

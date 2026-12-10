@@ -151,6 +151,11 @@ class AOR_ReportsController extends SugarController
         $prospectList = BeanFactory::newBean('ProspectLists');
         $prospectList->retrieve($_REQUEST['prospect_id']);
 
+        if (empty($prospectList->id) || !$prospectList->ACLAccess('edit')) {
+            ACLController::displayNoAccess(true);
+            sugar_cleanup(true);
+        }
+
         $module = new $beanList[$this->bean->report_module]();
 
         $key = Relationship::retrieve_by_modules($this->bean->report_module, 'ProspectLists', $GLOBALS['db']);

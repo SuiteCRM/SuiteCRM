@@ -97,4 +97,30 @@ class OAuth2AuthCodesController extends SugarController
         $app->respond($response);
     }
 
+    /**
+     * OAuth2AuthCodes does not implement ACL, so per-record authorization
+     * must be enforced explicitly: only the auth code's owner or an admin
+     * may revoke/delete it.
+     */
+    protected function action_delete()
+    {
+        if (empty($_REQUEST['record'])) {
+            sugar_die("A record number must be specified to delete");
+        }
+
+        $authCode = BeanFactory::getBean('OAuth2AuthCodes', $_REQUEST['record']);
+        if (empty($authCode->id) || !$this->isOwnerOrAdmin($authCode)) {
+            ACLController::displayNoAccess(true);
+            sugar_cleanup(true);
+        }
+
+        $authCode->mark_deleted($authCode->id);
+    }
+
+    protected function isOwnerOrAdmin(SugarBean $bean)
+    {
+        global $current_user;
+
+        return $current_user->isAdmin() || $bean->assigned_user_id === $current_user->id;
+    }
 }

@@ -168,8 +168,12 @@ class SugarAuthenticate
             $authenticated_user_language = $sugar_config['default_language'];
         } else {
             if (isset($_REQUEST['login_language'])){
-                $language = $_REQUEST['login_language'];
-                $GLOBALS['current_user']->setPreference('language', $language, 0, 'global');
+                $language = (string) $_REQUEST['login_language'];
+                if (array_key_exists($language, get_languages())) {
+                    $GLOBALS['current_user']->setPreference('language', $language, 0, 'global');
+                } else {
+                    $GLOBALS['log']->security("Rejected invalid login_language value: " . $language);
+                }
             }
             $authenticated_user_language = $GLOBALS['current_user']->getPreference('language') ?? $_REQUEST['ck_login_language_20'] ?? $sugar_config['default_language'];
         }
@@ -279,6 +283,11 @@ class SugarAuthenticate
                         $GLOBALS['log']->debug('FACTOR AUTH: User sent back a token in request');
 
                         if (!$this->userAuthenticate->factorAuthenticateCheck()) {
+                            if ($this->userAuthenticate->isFactorAttemptLimitReached()) {
+                                $GLOBALS['log']->security('FACTOR AUTH: too many failed codes for user ' . $_SESSION['authenticated_user_id'] . ', ending session');
+                                $this->userAuthenticate->redirectToLogout();
+                            }
+
                             $GLOBALS['log']->debug('FACTOR AUTH: User factor auth failed so we show token input form');
 
                             $msg = $app_strings['ERR_TWO_FACTOR_FAILED'];

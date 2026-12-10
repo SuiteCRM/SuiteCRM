@@ -154,7 +154,7 @@ class SugarWebServiceImplv3_1 extends SugarWebServiceImplv3
     public function get_entries($session, $module_name, $ids, $select_fields, $link_name_to_fields_array, $track_view = false)
     {
         $GLOBALS['log']->info('Begin: SugarWebServiceImpl->get_entries');
-        global $beanList, $beanFiles;
+        global $beanList, $beanFiles, $current_user;
         $error = new SoapError();
 
         $linkoutput_list = array();
@@ -205,6 +205,16 @@ class SugarWebServiceImplv3_1 extends SugarWebServiceImplv3
             if (!self::$helperObject->checkACLAccess($seed, 'DetailView', $error, 'no_access')) {
                 return;
             }
+            if (in_array($module_name, array('Users', 'UserPreferences')) && !is_admin($current_user)) {
+                $ownerId = ($module_name == 'Users') ? $seed->id : $seed->assigned_user_id;
+                if ($ownerId !== $current_user->id) {
+                    $GLOBALS['log']->security('SugarWebServiceImpl->get_entries - blocked cross-user row-level access on ' . $module_name);
+                    $error->set_error('no_access');
+                    self::$helperObject->setFaultObject($error);
+                    $GLOBALS['log']->error('End: SugarWebServiceImpl->get_entries - FAILED on row-level access');
+                    return;
+                } // if
+            } // if
             $output_list[] = self::$helperObject->get_return_value_for_fields($seed, $module_name, $select_fields);
             if (!empty($link_name_to_fields_array)) {
                 $linkoutput_list[] = self::$helperObject->get_return_value_for_link_fields(
@@ -279,12 +289,27 @@ class SugarWebServiceImplv3_1 extends SugarWebServiceImplv3
             }
         }
 
+        // Fields that a SchedulersJobs record's own vardefs mark system-managed
+        // (readonly in the UI), but that this write path never enforced -
+        // letting any WebService caller set them to trigger job execution
+        // against an attacker-chosen target.
+        $systemManagedFields = [
+            'SchedulersJobs' => ['status'],
+        ];
+        $deniedFields = $systemManagedFields[$module_name] ?? [];
+
         $return_fields = array();
         foreach ($name_value_list as $name => $value) {
             if ($module_name == 'Users' && !empty($seed->id) && ($seed->id != $current_user->id) && $name == 'user_hash') {
                 continue;
             }
             if (!empty($seed->field_name_map[$name]['sensitive'])) {
+                continue;
+            }
+            if (in_array($name, $deniedFields, true)) {
+                continue;
+            }
+            if (is_protected_web_service_field(is_array($value) ? $value['name'] : $name)) {
                 continue;
             }
 
@@ -411,6 +436,10 @@ class SugarWebServiceImplv3_1 extends SugarWebServiceImplv3
             ) {
                 $success = true;
             }
+        }
+
+        if ($success && $authController->isFactorAuthApiLoginBlocked()) {
+            $success = false;
         }
 
         if ($success) {
@@ -879,16 +908,12 @@ class SugarWebServiceImplv3_1 extends SugarWebServiceImplv3
                 require_once $beanFiles[$beanName];
                 $seed = new $beanName();
                 require_once 'include/SearchForm/SearchForm2.php';
-                if ($beanName == "User"
-                    || $beanName == "ProjectTask"
-                ) {
-                    if (!self::$helperObject->check_modules_access($current_user, $seed->module_dir, 'read')) {
-                        continue;
-                    } // if
-                    if (!$seed->ACLAccess('ListView')) {
-                        continue;
-                    } // if
-                }
+                if (!self::$helperObject->check_modules_access($current_user, $seed->module_dir, 'read')) {
+                    continue;
+                } // if
+                if (!$seed->ACLAccess('ListView')) {
+                    continue;
+                } // if
 
                 $selectOnlyQueryFields = array();
                 if ($beanName != "User"

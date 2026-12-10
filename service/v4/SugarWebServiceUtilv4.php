@@ -369,6 +369,9 @@ class SugarWebServiceUtilv4 extends SugarWebServiceUtilv3_1
                 if (!empty($seed->field_name_map[$field_name]['sensitive'])) {
                     continue;
                 }
+                if (is_protected_web_service_field($field_name)) {
+                    continue;
+                }
                 $seed->$field_name = $val;
             }
 

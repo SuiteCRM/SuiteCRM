@@ -486,6 +486,9 @@ class Importer
         if (!($existing_focus->retrieve($focus->id) instanceof SugarBean)) {
             return false;
         }
+        if (!$existing_focus->ACLAccess('edit')) {
+            return false;
+        }
         $newData = $focus->toArray();
         foreach ($newData as $focus_key => $focus_value) {
             if (in_array($focus_key, $this->importColumns)) {
@@ -715,8 +718,12 @@ class Importer
 
     protected function getImportColumns()
     {
+        global $current_user;
+
         $importable_fields = $this->bean->get_importable_fields();
         $importColumns = array();
+        $auditFields = array('created_by', 'modified_user_id', 'date_entered', 'date_modified');
+        $isAdmin = is_admin($current_user);
         foreach ($_REQUEST as $name => $value) {
             // only look for var names that start with "fieldNum"
             if (strncasecmp($name, "colnum_", 7) != 0) {
@@ -725,6 +732,10 @@ class Importer
 
             // pull out the column position for this field name
             $pos = substr($name, 7);
+
+            if (!$isAdmin && in_array($value, $auditFields, true)) {
+                continue;
+            }
 
             if (isset($importable_fields[$value])) {
                 // now mark that we've seen this field

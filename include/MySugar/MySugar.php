@@ -50,6 +50,45 @@ class MySugar
 {
     public $type;
 
+    /**
+     * @param array|null $dashletDef
+     * @return array{file: string, class: string}|null
+     */
+    public static function resolveRegisteredDashlet($dashletDef = null)
+    {
+        if (!is_array($dashletDef) || empty($dashletDef['className']) || !is_string($dashletDef['className'])) {
+            return null;
+        }
+
+        if (!is_file(sugar_cached('dashlets/dashlets.php'))) {
+            require_once('include/Dashlets/DashletCacheBuilder.php');
+
+            $dc = new DashletCacheBuilder();
+            $dc->buildCache();
+        }
+        require sugar_cached('dashlets/dashlets.php');
+
+        $className = $dashletDef['className'];
+        if (empty($dashletsFiles[$className]['file']) && !empty($dashletsFiles['Custom' . $className]['file'])) {
+            $customFile = $dashletsFiles['Custom' . $className]['file'];
+            $baseFile = dirname(substr($customFile, strlen('custom/'))) . '/' . $className . '.php';
+            if (strpos($customFile, 'custom/') === 0 && basename($customFile) === 'Custom' . $className . '.php' && is_file($baseFile)) {
+                return array(
+                    'file' => $baseFile,
+                    'class' => $className,
+                );
+            }
+        }
+        if (empty($dashletsFiles[$className]['file']) || empty($dashletsFiles[$className]['class'])) {
+            return null;
+        }
+
+        return array(
+            'file' => $dashletsFiles[$className]['file'],
+            'class' => $dashletsFiles[$className]['class'],
+        );
+    }
+
     public function __construct($type)
     {
         $this->type = $type;
@@ -158,11 +197,12 @@ class MySugar
                 $current_user->setPreference('dashlets', $dashlets, 0, $this->type);
             }
 
-            if (!file_exists($dashlets[$id]['fileLocation'])) {
+            $dashletMeta = self::resolveRegisteredDashlet($dashlets[$id] ?? null);
+            if ($dashletMeta === null || !file_exists($dashletMeta['file'])) {
                 return;
             }
-            require_once($dashlets[$id]['fileLocation']);
-            $dashlet = new $dashlets[$id]['className']($id, (isset($dashlets[$id]['options']) ? $dashlets[$id]['options'] : array()));
+            require_once($dashletMeta['file']);
+            $dashlet = new $dashletMeta['class']($id, (isset($dashlets[$id]['options']) ? $dashlets[$id]['options'] : array()));
             if (!empty($_REQUEST['configure']) && $_REQUEST['configure']) { // save settings
                 $dashletDefs[$id]['options'] = $dashlet->saveOptions($_REQUEST);
                 $current_user->setPreference('dashlets', $dashletDefs, 0, $this->type);
@@ -195,8 +235,12 @@ class MySugar
             $id = $_REQUEST['id'];
             $dashlets = $current_user->getPreference('dashlets', $this->type);
 
-            require_once($dashlets[$id]['fileLocation']);
-            $dashlet = new $dashlets[$id]['className']($id, (isset($dashlets[$id]['options']) ? $dashlets[$id]['options'] : array()));
+            $dashletMeta = self::resolveRegisteredDashlet($dashlets[$id] ?? null);
+            if ($dashletMeta === null) {
+                return;
+            }
+            require_once($dashletMeta['file']);
+            $dashlet = new $dashletMeta['class']($id, (isset($dashlets[$id]['options']) ? $dashlets[$id]['options'] : array()));
             $dashlet->process();
             echo $dashlet->displayScript();
         } else {
@@ -385,11 +429,14 @@ EOJS;
         if (!empty($_REQUEST['id'])) {
             $id = $_REQUEST['id'];
             $dashletDefs = $current_user->getPreference('dashlets', $this->type); // load user's dashlets config
-            $dashletLocation = $dashletDefs[$id]['fileLocation'];
+            $dashletMeta = self::resolveRegisteredDashlet($dashletDefs[$id] ?? null);
+            if ($dashletMeta === null) {
+                return '0';
+            }
 
-            require_once($dashletDefs[$id]['fileLocation']);
+            require_once($dashletMeta['file']);
 
-            $dashlet = new $dashletDefs[$id]['className']($id, (isset($dashletDefs[$id]['options']) ? $dashletDefs[$id]['options'] : array()));
+            $dashlet = new $dashletMeta['class']($id, (isset($dashletDefs[$id]['options']) ? $dashletDefs[$id]['options'] : array()));
             if (!empty($_REQUEST['configure']) && $_REQUEST['configure']) { // save settings
                 $dashletDefs[$id]['options'] = $dashlet->saveOptions($_REQUEST);
                 $current_user->setPreference('dashlets', $dashletDefs, 0, $this->type);

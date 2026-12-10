@@ -371,15 +371,55 @@ class Calendar
 
         $user_ids = $current_user->getPreference('shared_ids');
         if (!empty($user_ids) && (is_countable($user_ids) ? count($user_ids) : 0) != 0 && !isset($_REQUEST['shared_ids'])) {
-            $this->shared_ids = $user_ids;
+            $this->shared_ids = $this->filterSharedIds($user_ids);
         } else {
             if (isset($_REQUEST['shared_ids']) && (is_countable($_REQUEST['shared_ids']) ? count($_REQUEST['shared_ids']) : 0) > 0) {
-                $this->shared_ids = $_REQUEST['shared_ids'];
-                $current_user->setPreference('shared_ids', $_REQUEST['shared_ids']);
+                $this->shared_ids = $this->filterSharedIds($_REQUEST['shared_ids']);
+                $current_user->setPreference('shared_ids', $this->shared_ids);
             } else {
                 $this->shared_ids = array($current_user->id);
             }
         }
+    }
+
+    /**
+     * Limit the shared view to users the current user can see in a user list. This follows the Security Suite
+     * "filter user list" setting, so nothing changes unless that setting is on.
+     *
+     * @param array $ids
+     * @return array
+     */
+    protected function filterSharedIds($ids)
+    {
+        global $current_user, $sugar_config;
+
+        if (is_admin($current_user) || empty($sugar_config['securitysuite_filter_user_list'])) {
+            return $ids;
+        }
+
+        $db = DBManagerFactory::getInstance();
+        $quoted = array();
+        foreach ((array) $ids as $id) {
+            if (is_string($id) && $id !== '') {
+                $quoted[] = "'" . $db->quote($id) . "'";
+            }
+        }
+
+        $allowed = array();
+        if (!empty($quoted)) {
+            require_once 'modules/SecurityGroups/SecurityGroup.php';
+            $query = 'SELECT users.id FROM users WHERE users.id IN (' . implode(',', $quoted) . ') AND ('
+                . SecurityGroup::getGroupUsersWhere($current_user->id) . ')';
+            $result = $db->query($query);
+            while ($row = $db->fetchByAssoc($result)) {
+                $allowed[] = $row['id'];
+            }
+        }
+        $allowed[] = $current_user->id;
+
+        $ids = array_values(array_intersect((array) $ids, $allowed));
+
+        return empty($ids) ? array($current_user->id) : $ids;
     }
 
     /**
