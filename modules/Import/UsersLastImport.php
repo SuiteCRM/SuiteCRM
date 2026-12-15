@@ -191,6 +191,14 @@ class UsersLastImport extends SugarBean
         if (!$result) {
             return false;
         }
+        // Hide activity for the removed record without affecting other modules.
+        $this->db->query(
+            "UPDATE sugarfeed
+                SET deleted = 1
+                WHERE related_id = '{$bean_id}'
+                    AND related_module = '{$focus->module_dir}'
+                    AND deleted = 0"
+        );
         // Bug 26318: Remove all created e-mail addresses ( from jchi )
         $result2 = $this->db->query(
             "SELECT email_address_id
