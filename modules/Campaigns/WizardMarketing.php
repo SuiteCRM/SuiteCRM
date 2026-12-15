@@ -550,8 +550,16 @@ JS;
 
 $ss->assign('WIZMENU', $dotListWizardMenu);
 
-$diagnose = diagnose($errors, $links);
+$isEmailCampaign = in_array(
+    $campaign_focus->campaign_type,
+    Campaign::EMAIL_CAMPAIGN_TYPES,
+    true
+);
+$ss->assign('IS_EMAIL_CAMPAIGN', $isEmailCampaign);
 
+$errors = [];
+$links = [];
+$diagnose = $isEmailCampaign ? diagnose($errors, $links) : '';
 $ss->assign('diagnose', $diagnose);
 
 // validate sender details
