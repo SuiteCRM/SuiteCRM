@@ -337,6 +337,16 @@ function saveField($field, $id, $module, $value)
     $bean = BeanFactory::getBean($module, $id);
 
     if (is_object($bean) && $bean->id != "") {
+        if (($bean->field_defs[$field]['type'] ?? '') === 'image') {
+            // Inline editing posts the field's text value, never the file itself, so the value
+            // would be the browser's display name for the file input (e.g. C:\fakepath\photo.png).
+            LoggerManager::getLogger()->warn(
+                "Inline editing cannot upload a file, $module field $field was not changed."
+            );
+
+            return getDisplayValue($bean, $field);
+        }
+
         if ($bean->field_defs[$field]['type'] == "multienum") {
             $bean->$field = encodeMultienumValue($value);
         } elseif ($bean->field_defs[$field]['type'] == "relate" || $bean->field_defs[$field]['type'] == 'parent') {

@@ -63,9 +63,11 @@ class SugarFieldImage extends SugarFieldFile
         require_once('include/upload_file.php');
         $upload_file = new UploadFile($prefix . $field . '_file');
         //remove file
+        $removed = false;
         if (isset($_REQUEST['remove_file_' . $field]) && $params['remove_file_' . $field] == 1) {
             $upload_file->unlink_file($bean->$field);
             $bean->$field = "";
+            $removed = true;
         }
 
         $move = false;
@@ -80,6 +82,12 @@ class SugarFieldImage extends SugarFieldFile
                 $temp = translate($temp, $bean->module_name);
                 SugarApplication::appendErrorMessage($temp . " Field :  Not a valid image format.");
             }
+        }
+
+        if (!$move && $this->wasFileSubmitted($prefix . $field . '_file')) {
+            // A file was selected but not stored. The posted value is then only the browser's
+            // display name for the file input (e.g. C:\fakepath\photo.png), so keep the stored value.
+            $bean->$field = (!$removed && !empty($bean->fetched_row[$field])) ? $bean->fetched_row[$field] : '';
         }
 
         if (empty($bean->id)) {
@@ -126,6 +134,16 @@ class SugarFieldImage extends SugarFieldFile
                 }
             }
         }
+    }
+
+    /**
+     * @param string $fileField name of the file input
+     * @return bool true if the request carries a file for this input, stored or not
+     */
+    protected function wasFileSubmitted($fileField)
+    {
+        return isset($_FILES[$fileField]['error'])
+            && (int)$_FILES[$fileField]['error'] !== UPLOAD_ERR_NO_FILE;
     }
 
     public function verify_image($upload_file)

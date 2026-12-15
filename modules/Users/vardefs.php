@@ -294,6 +294,7 @@ $dictionary['User'] = array(
             'dbType' => 'varchar',
             'width' => '160',
             'height' => '160',
+            'inline_edit' => false,
         ),
         'department' => array(
             'name' => 'department',
