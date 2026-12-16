@@ -77,7 +77,7 @@
             throw 'incorrect editor element id (TinyMCE id: '+elemId+')';
         {rdelim}
 
-        tinymce.activeEditor.execCommand('mceInsertRawHTML', false, text);
+        tinymce.activeEditor.execCommand('mceInsertContent', false, text);
 
     {rdelim};
 
