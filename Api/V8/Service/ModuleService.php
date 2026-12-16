@@ -164,7 +164,7 @@ class ModuleService
                 && strpos($where, 'email2') !== false)
         ) {
 
-            $selectedModule = strtolower($module);
+            $selectedModule = $bean->table_name;
 
             // Selects Module or COUNT(*) and will add one to the query.
             $idSelect = 'SELECT ' . $selectedModule . '.id ';
