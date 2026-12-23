@@ -196,11 +196,12 @@ var Reminders = {
     },
     onInviteeClick: function(e) {
         var parentReminderItem = $(e).closest('.reminder_item');
-        var parentReminderId = parentReminderItem.attr('data-reminder-id');
+        // Position among reminders; unsaved reminders have no id to match on
+        var parentReminderIdx = parentReminderItem.index();
         var reminders = Reminders.getRemindersData();
         var _e = e;
         $.each(reminders, function(i, reminder) {
-            if(reminder.id == parentReminderId && reminder.invitees.length == 1) {
+            if(i == parentReminderIdx && reminder.invitees.length == 1) {
                 var confirmDeletePopup = new YAHOO.widget.SimpleDialog("Confirm ", {
                     //width: "400px",
                     draggable: false,
