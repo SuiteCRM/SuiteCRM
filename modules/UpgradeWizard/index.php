@@ -485,10 +485,13 @@ function getSelectedModulesForLayoutMerge()
     {
         var singleCheckbox = moduleCheckboxes[i];
         if( typeof(singleCheckbox.type) != 'undefined' && singleCheckbox.type == 'checkbox'
-            && singleCheckbox.name.substring(0,2) == 'lm' && singleCheckbox.checked )
+            && singleCheckbox.name.substring(0,2) == 'lm')
         {
             found_one = true;
-            results.push(singleCheckbox.name.substring(3)); //remove the 'lm_' key
+            if(singleCheckbox.checked)
+                {
+                    results.push(singleCheckbox.name.substring(3)); //remove the 'lm_' key
+                }
         }
     }
 
