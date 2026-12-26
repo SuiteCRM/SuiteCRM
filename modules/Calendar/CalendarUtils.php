@@ -492,6 +492,7 @@ class CalendarUtils
     /**
      * Delete recurring activities and their invitee relationships
      * @param SugarBean $bean
+     * @return array ids of the deleted activities
      */
     public static function markRepeatDeleted(SugarBean $bean)
     {
@@ -507,8 +508,10 @@ class CalendarUtils
 
         $qu = "SELECT id FROM {$bean->table_name} WHERE repeat_parent_id = '{$bean->id}' AND deleted = 0";
         $re = $db->query($qu);
+        $deleted_ids = array();
         while ($ro = $db->fetchByAssoc($re)) {
             $id = $ro['id'];
+            $deleted_ids[] = $id;
             $date_modified = $GLOBALS['timedate']->nowDb();
             $db->query("UPDATE {$bean->table_name} SET deleted = 1, date_modified = '{$date_modified}', modified_user_id = '{$modified_user_id}' WHERE id = '{$id}'");
             $db->query("UPDATE {$bean->rel_users_table} SET deleted = 1, date_modified = '{$date_modified}' WHERE {$lower_name}_id = '{$id}'");
@@ -516,6 +519,8 @@ class CalendarUtils
             $db->query("UPDATE {$bean->rel_leads_table} SET deleted = 1, date_modified = '{$date_modified}' WHERE {$lower_name}_id = '{$id}'");
         }
         vCal::cache_sugar_vcal($GLOBALS['current_user']);
+
+        return $deleted_ids;
     }
 
     /**

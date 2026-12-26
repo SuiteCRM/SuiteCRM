@@ -122,7 +122,7 @@ class CalendarController extends SugarController
         if ($record = $bean->id) {
             if ($module == "Meetings" || $module == "Calls") {
                 if (!empty($_REQUEST['edit_all_recurrences'])) {
-                    CalendarUtils::markRepeatDeleted($bean);
+                    $repeatDeleted = CalendarUtils::markRepeatDeleted($bean);
                 }
                 if (isset($repeatArr) && is_array($repeatArr) && count($repeatArr) > 0) {
                     $repeatCreated = CalendarUtils::save_repeat_activities($bean, $repeatArr);
@@ -134,6 +134,10 @@ class CalendarController extends SugarController
 
             if (isset($repeatCreated) && is_array($repeatCreated)) {
                 $jsonData = array_merge($jsonData, array('repeat' => $repeatCreated));
+            }
+
+            if (!empty($repeatDeleted)) {
+                $jsonData['repeat_deleted'] = $repeatDeleted;
             }
 
             if (!empty($_REQUEST['edit_all_recurrences'])) {
@@ -260,7 +264,7 @@ class CalendarController extends SugarController
 
         if ($this->currentBean->module_dir == "Meetings" || $this->currentBean->module_dir == "Calls") {
             if (!empty($_REQUEST['remove_all_recurrences']) && $_REQUEST['remove_all_recurrences']) {
-                CalendarUtils::markRepeatDeleted($this->currentBean);
+                $repeatDeleted = CalendarUtils::markRepeatDeleted($this->currentBean);
             }
         }
 
@@ -269,6 +273,10 @@ class CalendarController extends SugarController
         $this->view_object_map['jsonData'] = array(
             'access' => 'yes',
         );
+
+        if (!empty($repeatDeleted)) {
+            $this->view_object_map['jsonData']['repeat_deleted'] = $repeatDeleted;
+        }
     }
 
     /**

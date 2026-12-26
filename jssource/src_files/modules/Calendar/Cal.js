@@ -619,6 +619,13 @@ CAL.dialog_create = function (date, end_date, user_id) {
   }
 }
 
+CAL.remove_repeat_events = function (calendar, ids) {
+  if (ids) {
+    calendar.fullCalendar('removeEvents', function (event) {
+      return CAL.contains(ids, event.id);
+    });
+  }
+}
 CAL.dialog_save = function () {
   if (!check_form('CalendarEditView')) {
     return;
@@ -668,6 +675,7 @@ CAL.dialog_save = function () {
         }
 
         thisCal.fullCalendar("removeEvents", res['record']);
+        CAL.remove_repeat_events(thisCal, res['repeat_deleted']);
         newEvent.module = res['module_name'];
         newEvent.title = res['name'];
         newEvent.record = res['record'];
@@ -741,7 +749,9 @@ CAL.dialog_remove = function () {
   }
   var callback = {
     success: function (o) {
-      $("#calendar" + global_current_user_id).fullCalendar('removeEvents', CAL.deleted_id);
+      var thisCal = $("#calendar" + global_current_user_id);
+      thisCal.fullCalendar('removeEvents', CAL.deleted_id);
+      CAL.remove_repeat_events(thisCal, jQuery.parseJSON(o.responseText).repeat_deleted);
     }, failure: function () {
       alert(CAL.lbl_error_saving);
     }
