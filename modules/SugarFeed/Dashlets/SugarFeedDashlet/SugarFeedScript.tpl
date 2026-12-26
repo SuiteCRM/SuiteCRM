@@ -79,7 +79,7 @@ if(typeof SugarFeed == 'undefined') { // since the dashlet can be included multi
                var myParentElem = elem.parentNode.parentNode.parentNode;
                
                var blockElem = myParentElem.getElementsByTagName('blockquote')[0];
-               if ( typeof(blockElem) == 'undefined' || typeof(blockElem[0]) == 'undefined' ) {
+               if ( typeof(blockElem) == 'undefined' ) {
                   // Need to create a blockquote element
                   // With a "clear" div in front of it.
                   var divElem = document.createElement('div');
@@ -87,9 +87,6 @@ if(typeof SugarFeed == 'undefined') { // since the dashlet can be included multi
                   myParentElem.appendChild(divElem);
                   blockElem = document.createElement('blockquote');
                   myParentElem.appendChild(blockElem);
-               } else {
-                 // Should only be one child blockquote element, so we'll just grab the first one
-                 blockElem = blockElem[0];
                }
 
                // Move the reply form up over here
